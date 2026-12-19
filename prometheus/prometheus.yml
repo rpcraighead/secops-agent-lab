@@ -24,6 +24,7 @@ scrape_configs:
         refresh_interval: 30s
 
   - job_name: proxmox-ve
+    scrape_timeout: 15s
     metrics_path: /pve
     params:
       module: [default]

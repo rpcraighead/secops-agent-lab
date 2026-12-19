@@ -60,6 +60,7 @@ env_lines = [
     "API_SERVER_HOST=0.0.0.0",
     "API_SERVER_PORT=8642",
     f"OPENAI_API_KEY={os.environ.get('LLM_API_KEY', 'local-no-key')}",
+    f"MCP_API_TOKEN={os.environ.get('MCP_API_TOKEN', '')}",
 ]
 env_path.write_text("\n".join(env_lines) + "\n")
 os.chmod(env_path, 0o600)

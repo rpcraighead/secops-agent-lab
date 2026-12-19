@@ -1,6 +1,11 @@
 # Secrets and local environment overrides
 .env
+**/.env
 .env.local
+**/oidc-clients.env
+caddy/gcp-dns-sa.json
+**/client_secret_*.json
+.backups/
 secrets/
 *.key
 *.pem

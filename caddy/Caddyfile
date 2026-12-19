@@ -1,22 +1,94 @@
+# CyberFlight SecOps & SysOps Lab — Wildcard HTTPS + Authentik SSO Caddyfile
+# Required env: GCP_PROJECT_ID, GOOGLE_APPLICATION_CREDENTIALS=/etc/caddy/gcp-dns-sa.json
+
 {
-	default_sni secops-console.local
+	email admin@rpc-cyberflight.com
 }
 
-https://:8444 {
-	tls internal {
-		on_demand
+# Authentik Embedded Outpost forward_auth snippet
+(authentik_auth) {
+	forward_auth authentik-server:9000 {
+		uri /outpost.goauthentik.io/auth/caddy
+		copy_headers X-Authentik-Username X-Authentik-Groups X-Authentik-Entitlements X-Authentik-Email X-Authentik-Name X-Authentik-Uid X-Authentik-Jwt X-Authentik-Meta-Jwks X-Authentik-Meta-Outpost X-Authentik-Meta-Provider X-Authentik-Meta-App X-Authentik-Meta-Version
+		trusted_proxies private_ranges
+	}
+}
+
+*.lab.rpc-cyberflight.com {
+	tls {
+		dns googleclouddns {
+			gcp_project {$GCP_PROJECT_ID}
+		}
 	}
 
-	@hermes_root path /hermes
-	redir @hermes_root /hermes/ 308
+	@auth host auth.lab.rpc-cyberflight.com
+	handle @auth {
+		reverse_proxy authentik-server:9000
+	}
 
-	handle_path /hermes/* {
-		reverse_proxy cyberflight-hermes:9119 {
-			header_up X-Forwarded-Prefix /hermes
+	@agent host agent.lab.rpc-cyberflight.com
+	handle @agent {
+		route {
+			@blocked path /api/reset-seen /api/triage/run /api/workflows/* /docs /docs/* /openapi.json /redoc
+			respond @blocked 403
+			reverse_proxy /outpost.goauthentik.io/* authentik-server:9000
+			import authentik_auth
+			reverse_proxy cyberflight-agent:8300
+		}
+	}
+
+	@hermes host hermes.lab.rpc-cyberflight.com
+	handle @hermes {
+		route {
+			@blocked path /api/status
+			respond @blocked 403
+			reverse_proxy /outpost.goauthentik.io/* authentik-server:9000
+			import authentik_auth
+			reverse_proxy cyberflight-hermes:9119
+		}
+	}
+
+	@logs host logs.lab.rpc-cyberflight.com
+	handle @logs {
+		route {
+			reverse_proxy /outpost.goauthentik.io/* authentik-server:9000
+			import authentik_auth
+			reverse_proxy secops-graylog:9000 {
+				header_up X-Graylog-Server-URL https://logs.lab.rpc-cyberflight.com/
+			}
+		}
+	}
+
+	@cmd host cmd.lab.rpc-cyberflight.com
+	handle @cmd {
+		reverse_proxy secops-grafana:3000
+	}
+
+	@iris host iris.lab.rpc-cyberflight.com
+	handle @iris {
+		reverse_proxy https://iriswebapp_nginx:8443 {
+			transport http {
+				tls_insecure_skip_verify
+			}
+		}
+	}
+
+	@pve host pve.lab.rpc-cyberflight.com
+	handle @pve {
+		reverse_proxy https://192.168.8.200:8006 {
+			transport http {
+				tls_insecure_skip_verify
+			}
 		}
 	}
 
 	handle {
-		reverse_proxy cyberflight-agent:8300
+		respond "Unknown CyberFlight host" 404
 	}
+}
+
+# Redirect legacy :8444 bookmarks to new trusted SSO hostname
+https://192.168.8.210:8444 {
+	tls internal
+	redir https://agent.lab.rpc-cyberflight.com{uri} 308
 }

@@ -1,4 +1,5 @@
 """Guardrailed MCP & REST tool gateway for the autonomous SecOps agent."""
+import hmac
 import os
 import urllib.parse
 from datetime import date
@@ -6,7 +7,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 import psycopg
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from psycopg.rows import dict_row
 
@@ -19,19 +21,53 @@ from guardrails import (
 )
 from iris_client import IrisClient
 
-app = FastAPI(title="secops-mcp")
+app = FastAPI(title="secops-mcp", docs_url=None, redoc_url=None, openapi_url=None)
+
+MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN", "").strip()
+RAGD_API_TOKEN = os.environ.get("RAGD_API_TOKEN", "").strip()
+ALLOWED_URL_HOSTS = {
+    "nvd.nist.gov",
+    "osv.dev",
+    "www.cisa.gov",
+    "iris.lab.rpc-cyberflight.com",
+}
+
+
+def validate_safe_url(raw: str) -> str:
+    val = (raw or "").strip()
+    if not val:
+        return ""
+    parsed = urllib.parse.urlparse(val)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="URL must use http/https with a valid host")
+    iris_host = urllib.parse.urlparse(os.environ.get("IRIS_URL", "")).hostname
+    host = parsed.hostname.lower()
+    if host in ALLOWED_URL_HOSTS or (iris_host and host == iris_host.lower()) or host.endswith(".lab.rpc-cyberflight.com"):
+        return val
+    raise HTTPException(status_code=400, detail=f"URL host '{host}' not in allowlist")
+
+
+@app.middleware("http")
+async def require_mcp_token(request: Request, call_next):
+    if request.url.path == "/health":
+        return await call_next(request)
+    if MCP_API_TOKEN:
+        auth = request.headers.get("Authorization", "")
+        if not auth.startswith("Bearer ") or not hmac.compare_digest(auth[7:].strip(), MCP_API_TOKEN):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+    return await call_next(request)
 
 PG_DSN = (
     f"host={os.environ.get('RISK_DB_HOST', 'postgres-risk')} "
     f"port={os.environ.get('RISK_DB_PORT', '5432')} "
     f"dbname={os.environ.get('RISK_DB_NAME', 'risk_register')} "
-    f"user={os.environ.get('RISK_DB_USER', 'secops')} "
+    f"user={os.environ.get('RISK_DB_USER', 'mcp_writer')} "
     f"password={os.environ.get('RISK_DB_PASSWORD', '')}"
 )
 GRAYLOG_INTERNAL_URL = os.environ.get("GRAYLOG_INTERNAL_URL", "http://graylog:9000").rstrip("/")
 GRAYLOG_EXTERNAL_URI = os.environ.get("GRAYLOG_EXTERNAL_URI", "http://192.0.2.10:9000").rstrip("/")
-GRAYLOG_USER = os.environ.get("GRAYLOG_ROOT_USERNAME", "admin")
-GRAYLOG_PASS = os.environ.get("GRAYLOG_ROOT_PASSWORD", "")
+GRAYLOG_USER = os.environ.get("GRAYLOG_MCP_USERNAME") or os.environ.get("GRAYLOG_ROOT_USERNAME", "admin")
+GRAYLOG_PASS = os.environ.get("GRAYLOG_MCP_PASSWORD") or os.environ.get("GRAYLOG_ROOT_PASSWORD", "")
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://prometheus:9090").rstrip("/")
 RAGD_URL = os.environ.get("RAGD_URL", "http://secops-ragd:8200").rstrip("/")
 
@@ -188,14 +224,16 @@ def tool_query_graylog(req: GraylogQueryRequest):
             }
         )
 
-    audit(
-        req.caller,
-        "query_graylog",
-        "sanitized" if any_flagged else "allowed",
-        "prompt_injection_suspected" if any_flagged else "",
-        f"q={req.query} range={rng}s limit={limit}",
-        f"returned {len(messages)} sanitized messages",
-    )
+    # Avoid flooding agent_audit_log with empty routine background triage polls
+    if not (req.caller in {"cyberflight-triage", "secops-triage"} and len(messages) == 0 and not any_flagged):
+        audit(
+            req.caller,
+            "query_graylog",
+            "sanitized" if any_flagged else "allowed",
+            "prompt_injection_suspected" if any_flagged else "",
+            f"q={req.query} range={rng}s limit={limit}",
+            f"returned {len(messages)} sanitized messages",
+        )
     return {
         "total_results": data.get("total_results", len(messages)),
         "guardrail_sanitized": any_flagged,
@@ -222,6 +260,7 @@ def tool_get_risk_register(caller: str = "secops-agent"):
 @app.post("/tools/upsert_risk")
 def tool_upsert_risk(req: UpsertRiskRequest):
     status = validate_status(req.status)
+    safe_iris_url = validate_safe_url(req.iris_case_url)
     il = clamp_score(req.inherent_likelihood)
     ii = clamp_score(req.inherent_impact)
     rl = clamp_score(req.residual_likelihood)
@@ -272,7 +311,7 @@ def tool_upsert_risk(req: UpsertRiskRequest):
                     req.risk_id, req.asset_hostname, req.title, req.category,
                     il, ii, rl, ri, sev, status, req.policy_ref, req.compensating_controls,
                     req.acceptance_owner, req.acceptance_expiry,
-                    gl_url, req.iris_case_id, req.iris_case_url, clean_ev,
+                    gl_url, req.iris_case_id, safe_iris_url, clean_ev,
                 ),
             )
             row = cur.fetchone()
@@ -298,6 +337,33 @@ def tool_upsert_risk(req: UpsertRiskRequest):
 @app.post("/tools/create_iris_case")
 def tool_create_iris_case(req: CreateCaseRequest):
     clean_desc, flag = sanitize_untrusted_text(req.description, max_len=2000)
+
+    # Deduplicate in Postgres BEFORE calling IRIS so restarts/bucket rollovers cannot orphan duplicate cases
+    try:
+        with psycopg.connect(PG_DSN, row_factory=dict_row) as conn:
+            with conn.cursor() as cur:
+                if req.alert_key:
+                    cur.execute("SELECT iris_case_id FROM alerts WHERE alert_key = %s LIMIT 1;", (req.alert_key,))
+                    existing_alert = cur.fetchone()
+                    if existing_alert and existing_alert.get("iris_case_id"):
+                        cid = existing_alert["iris_case_id"]
+                        curl = f"{iris.base_url}/case?cid={cid}" if iris.base_url else ""
+                        audit(req.caller, "create_iris_case", "allowed", "deduplicated_alert", f"alert_key={req.alert_key}", f"reused case_id={cid}")
+                        return {"status": "deduplicated", "case_id": cid, "case_url": curl, "guardrail_flag": flag}
+                if req.risk_id:
+                    cur.execute(
+                        "SELECT iris_case_id, iris_case_url FROM risks WHERE risk_id = %s AND status = 'escalated' AND iris_case_id <> '' LIMIT 1;",
+                        (req.risk_id,),
+                    )
+                    existing_risk = cur.fetchone()
+                    if existing_risk:
+                        cid = existing_risk["iris_case_id"]
+                        curl = existing_risk.get("iris_case_url") or (f"{iris.base_url}/case?cid={cid}" if iris.base_url else "")
+                        audit(req.caller, "create_iris_case", "allowed", "deduplicated_risk", f"risk_id={req.risk_id}", f"reused case_id={cid}")
+                        return {"status": "deduplicated", "case_id": cid, "case_url": curl, "guardrail_flag": flag}
+    except Exception as e:
+        print(f"iris dedup check warning: {e}", flush=True)
+
     res = iris.create_case(
         title=req.title,
         description=clean_desc,
@@ -393,6 +459,7 @@ def tool_get_audit_log(limit: int = 25, caller: str = "secops-agent"):
 def tool_record_cve_finding(req: RecordCveRequest):
     sev = req.severity if req.severity in {"Low", "Medium", "High", "Critical"} else "High"
     posture = req.risk_posture if req.risk_posture in {"unaccepted", "accepted_compensated", "escalated"} else "unaccepted"
+    safe_advisory_url = validate_safe_url(req.advisory_url)
     clean_sum, flag = sanitize_untrusted_text(req.summary, max_len=900)
     with psycopg.connect(PG_DSN, autocommit=True, row_factory=dict_row) as conn:
         with conn.cursor() as cur:
@@ -420,7 +487,7 @@ def tool_record_cve_finding(req: RecordCveRequest):
                 (
                     req.cve_id[:40], req.source_feed[:40], req.asset_hostname, req.component[:80],
                     sev, req.cvss_score, bool(req.in_cisa_kev), req.policy_ref[:40], posture,
-                    clean_sum, req.advisory_url[:300],
+                    clean_sum, safe_advisory_url[:300],
                 ),
             )
             row = cur.fetchone()

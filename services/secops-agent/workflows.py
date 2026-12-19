@@ -12,6 +12,7 @@ from typing import Any, Dict, List
 import httpx
 
 MCP_URL = os.environ.get("MCP_URL", "http://cyberflight-mcp:8100").rstrip("/")
+MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN", "").strip()
 CISA_KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
 
@@ -19,7 +20,7 @@ ASSET_PROFILES = [
     {
         "hostname": "lab-legacy-centos7",
         "ip_env": "TARGET_CENTOS7_IP",
-        "keywords": ["openssh", "openssl", "linux kernel", "centos", "sudo"],
+        "products": [("linux", "kernel"), ("openbsd", "openssh"), ("openssl", "openssl"), ("sudo", "sudo"), ("centos", "centos")],
         "policy_ref": "",
         "default_posture": "unaccepted",
         "ports": [(22, "ssh"), (9100, "http")],
@@ -27,7 +28,7 @@ ASSET_PROFILES = [
     {
         "hostname": "lab-app-rocky9",
         "ip_env": "TARGET_ROCKY9_IP",
-        "keywords": ["apache tomcat", "tomcat", "log4j", "java"],
+        "products": [("apache", "tomcat"), ("apache", "log4j")],
         "policy_ref": "RA-2026-001",
         "default_posture": "accepted_compensated",
         "ports": [(22, "ssh"), (8088, "http"), (9100, "http")],
@@ -35,7 +36,7 @@ ASSET_PROFILES = [
     {
         "hostname": "lab-db-ubuntu22",
         "ip_env": "TARGET_UBUNTU22_IP",
-        "keywords": ["php", "postgresql"],
+        "products": [("php", "php"), ("postgresql", "postgresql")],
         "policy_ref": "RA-2026-002",
         "default_posture": "accepted_compensated",
         "ports": [(22, "ssh"), (8089, "http"), (9100, "http")],
@@ -43,7 +44,7 @@ ASSET_PROFILES = [
     {
         "hostname": "lab-legacy-win10",
         "ip_env": "TARGET_WIN10_IP",
-        "keywords": ["windows 10", "smb", "win32k", "powershell", "remote desktop"],
+        "products": [("microsoft", "windows")],
         "policy_ref": "",
         "default_posture": "unaccepted",
         "ports": [(22, "ssh"), (3389, "tcp"), (9182, "http")],
@@ -57,16 +58,20 @@ _workflow_state: Dict[str, Any] = {
 }
 
 
+def _mcp_headers() -> Dict[str, str]:
+    return {"Authorization": f"Bearer {MCP_API_TOKEN}"} if MCP_API_TOKEN else {}
+
+
 async def _mcp_get(path: str, params: Dict[str, Any] | None = None) -> Dict[str, Any]:
     async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.get(f"{MCP_URL}{path}", params=params or {"caller": "cyberflight-workflow"})
+        r = await client.get(f"{MCP_URL}{path}", params=params or {"caller": "cyberflight-workflow"}, headers=_mcp_headers())
         r.raise_for_status()
         return r.json()
 
 
 async def _mcp_post(path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     async with httpx.AsyncClient(timeout=20) as client:
-        r = await client.post(f"{MCP_URL}{path}", json=payload)
+        r = await client.post(f"{MCP_URL}{path}", json=payload, headers=_mcp_headers())
         r.raise_for_status()
         return r.json()
 
@@ -108,15 +113,9 @@ async def run_cve_kev_sweep() -> Dict[str, Any]:
 
         hits_for_host = 0
         for v in kev_vulns:
-            hay = " ".join(
-                [
-                    str(v.get("vendorProject", "")),
-                    str(v.get("product", "")),
-                    str(v.get("vulnerabilityName", "")),
-                    str(v.get("shortDescription", "")),
-                ]
-            ).lower()
-            if not any(kw in hay for kw in asset["keywords"]):
+            vendor = str(v.get("vendorProject", "")).strip().lower()
+            product = str(v.get("product", "")).strip().lower()
+            if not any(vp in vendor and pp in product for vp, pp in asset["products"]):
                 continue
             cve_id = v.get("cveID", "")
             if not cve_id:

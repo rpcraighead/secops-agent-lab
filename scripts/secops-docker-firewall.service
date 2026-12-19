@@ -1,0 +1,15 @@
+[Unit]
+Description=CyberFlight SecOps DOCKER-USER target isolation firewall
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=EXT_IF=eth0
+ExecStart=/usr/local/sbin/secops-docker-firewall.sh
+ExecReload=/usr/local/sbin/secops-docker-firewall.sh
+
+[Install]
+WantedBy=multi-user.target

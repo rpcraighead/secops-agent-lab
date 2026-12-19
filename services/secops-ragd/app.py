@@ -5,6 +5,7 @@ with automatic fallback to deterministic 384-dim hashed vectors when no embeddin
 endpoint is reachable.
 """
 import hashlib
+import hmac
 import math
 import os
 import re
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
@@ -24,6 +25,7 @@ POLICIES_DIR = Path(os.environ.get("POLICIES_DIR", "/policies"))
 EMBED_BASE_URL = os.environ.get("EMBED_BASE_URL", "").rstrip("/")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "bge-m3:latest")
 EMBED_TIMEOUT = float(os.environ.get("EMBED_TIMEOUT_SECONDS", "15"))
+RAGD_API_TOKEN = os.environ.get("RAGD_API_TOKEN", "").strip()
 HASH_DIM = 384
 
 TOKEN_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.\-:]*")
@@ -252,7 +254,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="CyberFlight RAGD", lifespan=lifespan)
+app = FastAPI(title="CyberFlight RAGD", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 class SearchRequest(BaseModel):
@@ -281,6 +283,7 @@ def health():
 
 
 @app.get("/docs")
+@app.get("/policies")
 def list_docs():
     return {
         "service": "CyberFlight RAGD",
@@ -291,7 +294,11 @@ def list_docs():
 
 
 @app.post("/reindex")
-def reindex():
+def reindex(request: Request):
+    if RAGD_API_TOKEN:
+        auth = request.headers.get("Authorization", "")
+        if not auth.startswith("Bearer ") or not hmac.compare_digest(auth[7:].strip(), RAGD_API_TOKEN):
+            raise HTTPException(status_code=401, detail="Unauthorized")
     return reindex_all()
 
 
@@ -299,15 +306,46 @@ def reindex():
 def search(req: SearchRequest):
     client = get_client()
     use_remote = _state["embedding_mode"] != "local-hash-hybrid"
-    q_vec = embed_text(req.query, use_remote=use_remote)
-    if len(q_vec) != int(_state["vector_dim"]):
-        q_vec = embed_hash(req.query) if int(_state["vector_dim"]) == HASH_DIM else [0.0] * int(_state["vector_dim"])
-
     q_tokens = {
         t.lower()
         for t in TOKEN_RE.findall(req.query)
         if len(t) > 1 and t.lower() not in STOPWORDS
     }
+    degraded = False
+    search_mode = "hybrid"
+    q_vec = embed_remote(req.query) if use_remote else embed_hash(req.query)
+    if q_vec is None or len(q_vec) != int(_state["vector_dim"]):
+        if use_remote:
+            # Explicit keyword-only fallback instead of silent zero-vector search
+            degraded = True
+            search_mode = "keyword-fallback"
+            scrolled, _ = client.scroll(collection_name=COLLECTION, limit=200, with_payload=True, with_vectors=False)
+            scored = []
+            for h in scrolled:
+                payload = h.payload or {}
+                doc_tokens = set(payload.get("tokens", []))
+                overlap = len(q_tokens & doc_tokens) / max(len(q_tokens), 1)
+                scored.append(
+                    {
+                        "doc_path": payload.get("doc_path", ""),
+                        "chunk_index": payload.get("chunk_index", 0),
+                        "score": round(overlap, 4),
+                        "vector_score": None,
+                        "keyword_overlap": round(overlap, 4),
+                        "text": payload.get("text", ""),
+                    }
+                )
+            scored.sort(key=lambda x: x["score"], reverse=True)
+            return {
+                "service": "CyberFlight RAGD",
+                "embedding_mode": _state["embedding_mode"],
+                "search_mode": search_mode,
+                "degraded": degraded,
+                "query": req.query,
+                "results": scored[: req.top_k],
+            }
+        q_vec = embed_hash(req.query)
+
     hits = client.search(
         collection_name=COLLECTION,
         query_vector=q_vec,
@@ -335,6 +373,8 @@ def search(req: SearchRequest):
     return {
         "service": "CyberFlight RAGD",
         "embedding_mode": _state["embedding_mode"],
+        "search_mode": search_mode,
+        "degraded": degraded,
         "query": req.query,
         "results": scored[: req.top_k],
     }

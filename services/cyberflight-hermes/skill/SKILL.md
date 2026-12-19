@@ -12,7 +12,7 @@ Use the guardrailed **CyberFlight** internal APIs (zero SSH/write access to targ
 - **CyberFlight Voice/Chat API:** `http://cyberflight-agent:8300/v1` (model: `cyberflight-agent`)
 
 ## Allowed MCP Tools
-Call `POST http://cyberflight-mcp:8100/mcp/call` with `{"name": "<tool>", "arguments": {...}, "caller": "cyberflight-hermes"}`:
+Call `POST http://cyberflight-mcp:8100/mcp/call` with header `Authorization: Bearer $MCP_API_TOKEN` and body `{"name": "<tool>", "arguments": {...}, "caller": "cyberflight-hermes"}`:
 
 - `query_graylog` — Read-only sanitized log search (`{"query": "...", "range_seconds": 300, "limit": 20}`)
 - `get_risk_register` — Summary, all risks, and expiring risk acceptances

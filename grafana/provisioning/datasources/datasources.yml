@@ -7,9 +7,9 @@ datasources:
     access: proxy
     url: postgres-risk:5432
     database: ${RISK_DB_NAME}
-    user: ${RISK_DB_USER}
+    user: ${RISK_DB_RO_USER}
     secureJsonData:
-      password: ${RISK_DB_PASSWORD}
+      password: ${RISK_DB_RO_PASSWORD}
     jsonData:
       sslmode: disable
       postgresVersion: 1600

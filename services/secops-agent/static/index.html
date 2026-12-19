@@ -182,17 +182,39 @@ async function refreshOverview() {
     document.getElementById('lnk-graylog').href = d.links.graylog;
     document.getElementById('lnk-iris').href = d.links.iris;
     document.getElementById('lnk-hermes').href = d.links.hermes_dashboard || '/hermes/';
-    document.getElementById('riskList').innerHTML = d.risks.map(x =>
-      `<div class="risk-item">
-        <span class="badge ${x.severity}">${x.severity} ${x.residual_score}</span>
-        <span class="badge ${x.status}">${x.status}</span>
-        <strong>${x.risk_id}</strong> · ${x.asset_hostname}<br/>
-        <span style="color:var(--muted)">${x.title}${x.iris_case_id ? ' [IRIS #' + x.iris_case_id + ']' : ''}</span>
-      </div>`
-    ).join('');
-    document.getElementById('fleetList').innerHTML = d.fleet.map(f =>
-      `<div style="font-size:12px;margin:3px 0;"><span class="badge ${f.status}">${f.status}</span> ${f.hostname}</div>`
-    ).join('');
+    const safeBadgeClass = (v) => String(v || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    const riskListEl = document.getElementById('riskList');
+    riskListEl.replaceChildren();
+    for (const x of (d.risks || [])) {
+      const item = document.createElement('div');
+      item.className = 'risk-item';
+      const sevBadge = document.createElement('span');
+      sevBadge.className = 'badge ' + safeBadgeClass(x.severity);
+      sevBadge.textContent = `${x.severity ?? ''} ${x.residual_score ?? ''}`;
+      const stBadge = document.createElement('span');
+      stBadge.className = 'badge ' + safeBadgeClass(x.status);
+      stBadge.textContent = x.status ?? '';
+      const idEl = document.createElement('strong');
+      idEl.textContent = x.risk_id ?? '';
+      const hostTxt = document.createTextNode(` · ${x.asset_hostname ?? ''}`);
+      const br = document.createElement('br');
+      const titleEl = document.createElement('span');
+      titleEl.style.color = 'var(--muted)';
+      titleEl.textContent = `${x.title ?? ''}${x.iris_case_id ? ' [IRIS #' + x.iris_case_id + ']' : ''}`;
+      item.append(sevBadge, document.createTextNode(' '), stBadge, document.createTextNode(' '), idEl, hostTxt, br, titleEl);
+      riskListEl.appendChild(item);
+    }
+    const fleetListEl = document.getElementById('fleetList');
+    fleetListEl.replaceChildren();
+    for (const f of (d.fleet || [])) {
+      const row = document.createElement('div');
+      row.style.cssText = 'font-size:12px;margin:3px 0;';
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + safeBadgeClass(f.status);
+      badge.textContent = f.status ?? '';
+      row.append(badge, document.createTextNode(' ' + (f.hostname ?? '')));
+      fleetListEl.appendChild(row);
+    }
   } catch (e) {}
 }
 async function triggerWorkflow(name, btn) {

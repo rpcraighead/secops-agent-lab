@@ -3,15 +3,37 @@ services:
     image: mongo:6.0.18
     container_name: secops-mongodb
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - mongodb_data:/data/db
     networks:
-      - secops
+      - siem_internal
 
   opensearch:
     image: opensearchproject/opensearch:2.17.0
     container_name: secops-opensearch
     restart: unless-stopped
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - IPC_LOCK
+    security_opt:
+      - no-new-privileges:true
     environment:
       - OPENSEARCH_JAVA_OPTS=${OPENSEARCH_JAVA_OPTS:--Xms1g -Xmx1g}
       - bootstrap.memory_lock=true
@@ -36,12 +58,21 @@ services:
       retries: 20
       start_period: 25s
     networks:
-      - secops
+      - siem_internal
 
   graylog:
     image: graylog/graylog:6.1
     container_name: secops-graylog
     restart: unless-stopped
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 512
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       mongodb:
         condition: service_started
@@ -57,7 +88,7 @@ services:
       - GRAYLOG_ELASTICSEARCH_HOSTS=http://opensearch:9200
       - GRAYLOG_SERVER_JAVA_OPTS=${GRAYLOG_SERVER_JAVA_OPTS:--Xms1g -Xmx1g}
     ports:
-      - "9000:9000/tcp"
+      - "127.0.0.1:9000:9000/tcp"
       - "5044:5044/tcp"
       - "5140:5140/udp"
       - "5140:5140/tcp"
@@ -66,12 +97,27 @@ services:
     volumes:
       - graylog_data:/usr/share/graylog/data
     networks:
-      - secops
+      - frontend
+      - siem_internal
+      - egress
 
   postgres-risk:
     image: postgres:16-alpine
     container_name: secops-postgres-risk
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
     environment:
       - POSTGRES_DB=${RISK_DB_NAME:-risk_register}
       - POSTGRES_USER=${RISK_DB_USER:-secops}
@@ -87,30 +133,44 @@ services:
       timeout: 5s
       retries: 10
     networks:
-      - secops
+      - data_internal
 
   prometheus:
     image: prom/prometheus:v3.1.0
     container_name: secops-prometheus
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
       - "--storage.tsdb.retention.time=15d"
     ports:
-      - "9090:9090/tcp"
+      - "127.0.0.1:9090:9090/tcp"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/targets.local.json:/etc/prometheus/targets.json:ro
       - ./prometheus/pve-targets.local.json:/etc/prometheus/pve-targets.json:ro
       - prometheus_data:/prometheus
     networks:
-      - secops
+      - egress
 
   node-exporter:
     image: prom/node-exporter:v1.8.2
     container_name: secops-node-exporter
     restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     command:
       - "--path.procfs=/host/proc"
       - "--path.sysfs=/host/sys"
@@ -121,24 +181,38 @@ services:
       - /sys:/host/sys:ro
       - /:/rootfs:ro
     networks:
-      - secops
+      - egress
 
   pve-exporter:
-    image: prompve/prometheus-pve-exporter:latest
+    image: prompve/prometheus-pve-exporter@sha256:e49466559449074596e762dd09c9a76c9be9b6a1ffacf7bc8ceb827169cb180e
     container_name: secops-pve-exporter
     restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       - PVE_USER=${PVE_USER:-metrics@pve}
       - PVE_TOKEN_NAME=${PVE_TOKEN_NAME:-grafana}
       - PVE_TOKEN_VALUE=${PVE_TOKEN_VALUE:-}
       - PVE_VERIFY_SSL=${PVE_VERIFY_SSL:-false}
     networks:
-      - secops
+      - egress
 
   grafana:
     image: grafana/grafana-oss:11.4.0
     container_name: secops-grafana
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       postgres-risk:
         condition: service_healthy
@@ -149,34 +223,63 @@ services:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_USERS_DEFAULT_THEME=dark
-      - GF_PANELS_DISABLE_SANITIZE_HTML=true
+      - GF_PANELS_DISABLE_SANITIZE_HTML=false
       - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/command-center.json
       - GF_SERVER_ROOT_URL=${GRAFANA_URL}
+      - GF_AUTH_GENERIC_OAUTH_ENABLED=true
+      - GF_AUTH_GENERIC_OAUTH_NAME=CyberFlight SSO
+      - GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP=true
+      - GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN=false
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_ID=${GRAFANA_OIDC_CLIENT_ID}
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET=${GRAFANA_OIDC_CLIENT_SECRET}
+      - GF_AUTH_GENERIC_OAUTH_SCOPES=openid profile email
+      - GF_AUTH_GENERIC_OAUTH_AUTH_URL=https://auth.lab.rpc-cyberflight.com/application/o/authorize/
+      - GF_AUTH_GENERIC_OAUTH_TOKEN_URL=https://auth.lab.rpc-cyberflight.com/application/o/token/
+      - GF_AUTH_GENERIC_OAUTH_API_URL=https://auth.lab.rpc-cyberflight.com/application/o/userinfo/
+      - GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=contains(groups[*], 'authentik Admins') && 'Admin' || 'Viewer'
+      - GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN=true
       - RISK_DB_NAME=${RISK_DB_NAME:-risk_register}
-      - RISK_DB_USER=${RISK_DB_USER:-secops}
-      - RISK_DB_PASSWORD=${RISK_DB_PASSWORD}
+      - RISK_DB_RO_USER=${RISK_DB_RO_USER:-grafana_ro}
+      - RISK_DB_RO_PASSWORD=${RISK_DB_RO_PASSWORD}
     ports:
-      - "3000:3000/tcp"
+      - "127.0.0.1:3000:3000/tcp"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
     networks:
-      - secops
+      - frontend
+      - data_internal
+      - egress
 
   secops-qdrant:
     image: qdrant/qdrant:v1.12.4
     container_name: secops-qdrant
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - qdrant_data:/qdrant/storage
     networks:
-      - secops
+      - data_internal
 
   secops-ragd:
     build:
       context: ./services/secops-ragd
     container_name: cyberflight-ragd
+    user: "1001:1001"
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       - secops-qdrant
     environment:
@@ -185,12 +288,17 @@ services:
       - POLICIES_DIR=/policies
       - EMBED_BASE_URL=${EMBED_BASE_URL:-}
       - EMBED_MODEL=${EMBED_MODEL:-bge-m3:latest}
+      - RAGD_API_TOKEN=${RAGD_API_TOKEN:-}
     ports:
-      - "8200:8200/tcp"
+      - "127.0.0.1:8200:8200/tcp"
     volumes:
       - ./policies:/policies:ro
     networks:
-      secops:
+      data_internal:
+        aliases:
+          - secops-ragd
+          - cyberflight-ragd
+      egress:
         aliases:
           - secops-ragd
           - cyberflight-ragd
@@ -199,7 +307,15 @@ services:
     build:
       context: ./services/secops-mcp
     container_name: cyberflight-mcp
+    user: "1001:1001"
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       postgres-risk:
         condition: service_healthy
@@ -209,21 +325,27 @@ services:
       - RISK_DB_HOST=postgres-risk
       - RISK_DB_PORT=5432
       - RISK_DB_NAME=${RISK_DB_NAME:-risk_register}
-      - RISK_DB_USER=${RISK_DB_USER:-secops}
-      - RISK_DB_PASSWORD=${RISK_DB_PASSWORD}
+      - RISK_DB_USER=${RISK_DB_MCP_USER:-mcp_writer}
+      - RISK_DB_PASSWORD=${RISK_DB_MCP_PASSWORD}
       - GRAYLOG_INTERNAL_URL=http://graylog:9000
       - GRAYLOG_EXTERNAL_URI=${GRAYLOG_EXTERNAL_URI}
-      - GRAYLOG_ROOT_USERNAME=${GRAYLOG_ROOT_USERNAME:-admin}
-      - GRAYLOG_ROOT_PASSWORD=${GRAYLOG_ROOT_PASSWORD}
+      - GRAYLOG_MCP_USERNAME=${GRAYLOG_MCP_USERNAME:-cyberflight_reader}
+      - GRAYLOG_MCP_PASSWORD=${GRAYLOG_MCP_PASSWORD}
       - PROMETHEUS_URL=http://prometheus:9090
       - RAGD_URL=http://cyberflight-ragd:8200
       - IRIS_URL=${IRIS_URL}
       - IRIS_API_KEY=${IRIS_API_KEY:-}
-      - IRIS_VERIFY_SSL=${IRIS_VERIFY_SSL:-false}
+      - IRIS_VERIFY_SSL=${IRIS_VERIFY_SSL:-true}
+      - MCP_API_TOKEN=${MCP_API_TOKEN:-}
+      - RAGD_API_TOKEN=${RAGD_API_TOKEN:-}
     ports:
-      - "8100:8100/tcp"
+      - "127.0.0.1:8100:8100/tcp"
     networks:
-      secops:
+      data_internal:
+        aliases:
+          - secops-mcp
+          - cyberflight-mcp
+      egress:
         aliases:
           - secops-mcp
           - cyberflight-mcp
@@ -232,11 +354,20 @@ services:
     build:
       context: ./services/secops-agent
     container_name: cyberflight-agent
+    user: "1001:1001"
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       - secops-mcp
     environment:
       - MCP_URL=http://cyberflight-mcp:8100
+      - MCP_API_TOKEN=${MCP_API_TOKEN:-}
       - RAGD_URL=http://cyberflight-ragd:8200
       - LLM_BASE_URL=${LLM_BASE_URL}
       - LLM_MODEL=${LLM_MODEL:-qwen4:35b}
@@ -256,9 +387,13 @@ services:
       - TARGET_UBUNTU22_IP=${TARGET_UBUNTU22_IP:-}
       - TARGET_WIN10_IP=${TARGET_WIN10_IP:-}
     ports:
-      - "8300:8300/tcp"
+      - "127.0.0.1:8300:8300/tcp"
     networks:
-      secops:
+      frontend:
+        aliases:
+          - secops-agent
+          - cyberflight-agent
+      egress:
         aliases:
           - secops-agent
           - cyberflight-agent
@@ -269,6 +404,9 @@ services:
     container_name: cyberflight-hermes
     user: "1001:1001"
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 128
     depends_on:
       - secops-mcp
       - secops-ragd
@@ -280,6 +418,7 @@ services:
       - LLM_FALLBACK_BASE_URL=${LLM_FALLBACK_BASE_URL:-}
       - LLM_FALLBACK_MODEL=${LLM_FALLBACK_MODEL:-qwen3:4b}
       - LLM_API_KEY=${LLM_API_KEY:-local-no-key}
+      - MCP_API_TOKEN=${MCP_API_TOKEN:-}
       - HERMES_PUBLIC_URL=${HERMES_PUBLIC_URL:-https://192.0.2.10:8444/hermes}
       - HERMES_WEB_USER=${HERMES_WEB_USER:-admin}
       - HERMES_WEB_PASSWORD=${HERMES_WEB_PASSWORD:-}
@@ -291,25 +430,48 @@ services:
     security_opt:
       - no-new-privileges:true
     networks:
-      secops:
+      frontend:
+        aliases:
+          - cyberflight-hermes
+      egress:
         aliases:
           - cyberflight-hermes
 
   caddy:
-    image: caddy:2.9-alpine
+    image: cyberflight-caddy-gcpdns:2.10
     container_name: secops-caddy
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       - secops-agent
       - cyberflight-hermes
+    environment:
+      - GCP_PROJECT_ID=web-rpc-cyberflight-490419
+      - GOOGLE_APPLICATION_CREDENTIALS=/etc/caddy/gcp-dns-sa.json
+      - CADDY_CONSOLE_USER=${CADDY_CONSOLE_USER:-admin}
+      - CADDY_CONSOLE_PASS_HASH=${CADDY_CONSOLE_PASS_HASH}
     ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"
       - "8444:8444/tcp"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/gcp-dns-sa.json:/etc/caddy/gcp-dns-sa.json:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:
-      - secops
+      - frontend
+      - egress
+      - iris_frontend
 
 volumes:
   mongodb_data:
@@ -324,5 +486,16 @@ volumes:
   caddy_config:
 
 networks:
-  secops:
+  frontend:
     driver: bridge
+  siem_internal:
+    driver: bridge
+    internal: true
+  data_internal:
+    driver: bridge
+    internal: true
+  egress:
+    driver: bridge
+  iris_frontend:
+    external: true
+    name: iris_frontend

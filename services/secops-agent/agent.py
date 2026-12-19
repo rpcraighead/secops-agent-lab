@@ -23,6 +23,7 @@ from workflows import (
 )
 
 MCP_URL = os.environ.get("MCP_URL", "http://secops-mcp:8100").rstrip("/")
+MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN", "").strip()
 RAGD_URL = os.environ.get("RAGD_URL", "http://secops-ragd:8200").rstrip("/")
 
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "").rstrip("/")
@@ -167,16 +168,20 @@ async def call_llm(messages: List[Dict[str, str]], max_tokens: int = 450) -> tup
     return None, "policy-engine-fallback"
 
 
+def _mcp_headers() -> Dict[str, str]:
+    return {"Authorization": f"Bearer {MCP_API_TOKEN}"} if MCP_API_TOKEN else {}
+
+
 async def mcp_get(path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.get(f"{MCP_URL}{path}", params=params or {"caller": "cyberflight-agent"})
+        r = await client.get(f"{MCP_URL}{path}", params=params or {"caller": "cyberflight-agent"}, headers=_mcp_headers())
         r.raise_for_status()
         return r.json()
 
 
 async def mcp_post(path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     async with httpx.AsyncClient(timeout=20) as client:
-        r = await client.post(f"{MCP_URL}{path}", json=payload)
+        r = await client.post(f"{MCP_URL}{path}", json=payload, headers=_mcp_headers())
         r.raise_for_status()
         return r.json()
 
@@ -342,7 +347,7 @@ async def lifespan(app: FastAPI):
     wf_task.cancel()
 
 
-app = FastAPI(title="CyberFlight Agent", lifespan=lifespan)
+app = FastAPI(title="CyberFlight Agent", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 static_dir = Path(__file__).parent / "static"
 if static_dir.exists():
