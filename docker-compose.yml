@@ -80,6 +80,7 @@ services:
       - postgres_risk_data:/var/lib/postgresql/data
       - ./postgres/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./postgres/02_seed_baseline.sql:/docker-entrypoint-initdb.d/02_seed_baseline.sql:ro
+      - ./postgres/03_workflows_schema.sql:/docker-entrypoint-initdb.d/03_workflows_schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${RISK_DB_USER:-secops} -d ${RISK_DB_NAME:-risk_register}"]
       interval: 10s
@@ -250,6 +251,10 @@ services:
       - IRIS_URL=${IRIS_URL}
       - PVE_URL=${PVE_URL}
       - HERMES_PUBLIC_URL=${HERMES_PUBLIC_URL:-https://192.0.2.10:8444/hermes}
+      - TARGET_CENTOS7_IP=${TARGET_CENTOS7_IP:-}
+      - TARGET_ROCKY9_IP=${TARGET_ROCKY9_IP:-}
+      - TARGET_UBUNTU22_IP=${TARGET_UBUNTU22_IP:-}
+      - TARGET_WIN10_IP=${TARGET_WIN10_IP:-}
     ports:
       - "8300:8300/tcp"
     networks:

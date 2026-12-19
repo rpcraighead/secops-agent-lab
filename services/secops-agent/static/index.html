@@ -82,8 +82,13 @@
         <strong>CyberFlight Live Posture</strong>
         <span id="llm-pill" class="badge accepted">llm: …</span>
       </div>
-      <div style="margin-bottom:10px;font-size:11.5px;color:var(--muted);">
+      <div style="margin-bottom:10px;font-size:11.5px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap;">
         <span id="ragd-pill" class="badge Low">RAGD: …</span>
+        <span id="kev-pill" class="badge High">KEV: …</span>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+        <button type="button" class="chip" onclick="triggerWorkflow('cve-sweep', this)">Run CVE/KEV Sweep</button>
+        <button type="button" class="chip" onclick="triggerWorkflow('infra-review', this)">Run Infra Review</button>
       </div>
       <div id="riskList"></div>
       <div style="margin-top:12px;"><strong>Target Fleet</strong><div id="fleetList" style="margin-top:6px;"></div></div>
@@ -168,6 +173,9 @@ async function refreshOverview() {
     } else {
       document.getElementById('ragd-pill').textContent = 'RAGD: degraded';
     }
+    if (d.workflows) {
+      document.getElementById('kev-pill').textContent = `CVEs: ${d.workflows.total_cves ?? 0} (${d.workflows.kev_matches ?? 0} KEV)`;
+    }
     document.getElementById('lnk-cmd').href = d.links.command_center;
     document.getElementById('lnk-grafana').href = d.links.grafana;
     document.getElementById('lnk-pve').href = d.links.proxmox || '#';
@@ -186,6 +194,22 @@ async function refreshOverview() {
       `<div style="font-size:12px;margin:3px 0;"><span class="badge ${f.status}">${f.status}</span> ${f.hostname}</div>`
     ).join('');
   } catch (e) {}
+}
+async function triggerWorkflow(name, btn) {
+  const orig = btn.textContent;
+  btn.textContent = 'Running…';
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/workflows/' + name, { method: 'POST' });
+    const d = await r.json();
+    addMsg(`[Workflow ${d.job || name}] (${d.status}): ${d.summary}`, 'bot', 'scheduled workflow');
+    refreshOverview();
+  } catch (e) {
+    addMsg('Workflow error: ' + e, 'bot');
+  } finally {
+    btn.textContent = orig;
+    btn.disabled = false;
+  }
 }
 refreshOverview();
 setInterval(refreshOverview, 10000);

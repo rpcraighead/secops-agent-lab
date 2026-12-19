@@ -2,6 +2,16 @@
 
 This note captures the planned recurring SecOps agent workflow to layer on top of the working lab stack (`secops-core`, Graylog, Prometheus, Grafana Living Risk Register, DFIR-IRIS, and `secops-ragd`).
 
+## Implementation Status
+
+- **Implemented (`services/secops-agent/workflows.py` + `postgres/03_workflows_schema.sql`):**
+  - Live **CISA KEV** + **OSV.dev** advisory sweep (`every 6h` + `make cve-sweep`), correlated against **CyberFlight RAGD** (`RA-2026-001` / `RA-2026-002`) and stored sanitized in `cve_findings`.
+  - Non-destructive, target-scoped **infrastructure & banner posture review** (`every 12h` + `make infra-review`) cross-checking TCP/HTTP banners against Prometheus health.
+  - Daily **risk-acceptance expiry governance check** (`every 24h`) tracking `RA-*` exceptions expiring within 30 days.
+  - Live Grafana panels in `secops-operations` and one-click trigger buttons in the CyberFlight Agent Voice Console.
+- **Next Phases (Planned):**
+  - Add NVD CVE 2.0 API (CVSS enrichment), vendor feeds (Red Hat/Rocky errata, Ubuntu USN, MSRC), Trivy/OpenVAS scheduled safe scans, and monthly digest export.
+
 ## 1. Authoritative CVE & Threat-Intel Ingestion
 
 Scheduled polling of authoritative vulnerability and advisory feeds:

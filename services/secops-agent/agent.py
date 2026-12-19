@@ -15,6 +15,13 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from workflows import (
+    run_cve_kev_sweep,
+    run_expiry_governance_check,
+    run_infra_posture_review,
+    workflow_scheduler_loop,
+)
+
 MCP_URL = os.environ.get("MCP_URL", "http://secops-mcp:8100").rstrip("/")
 RAGD_URL = os.environ.get("RAGD_URL", "http://secops-ragd:8200").rstrip("/")
 
@@ -329,8 +336,10 @@ async def triage_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     task = asyncio.create_task(triage_loop())
+    wf_task = asyncio.create_task(workflow_scheduler_loop())
     yield
     task.cancel()
+    wf_task.cancel()
 
 
 app = FastAPI(title="CyberFlight Agent", lifespan=lifespan)
@@ -455,6 +464,10 @@ async def api_overview():
     fleet = await mcp_get("/tools/get_fleet_health", {"caller": "cyberflight-console"})
     audit = await mcp_get("/tools/get_audit_log", {"limit": 10, "caller": "cyberflight-console"})
     ragd = await get_ragd_health()
+    try:
+        wf = await mcp_get("/tools/get_workflow_summary", {"caller": "cyberflight-console"})
+    except Exception:
+        wf = {"summary": {}, "cves": [], "jobs": []}
     return {
         "summary": reg.get("summary", {}),
         "risks": reg.get("risks", []),
@@ -463,6 +476,7 @@ async def api_overview():
         "audit": audit.get("entries", []),
         "triage": _last_triage_status,
         "ragd": ragd,
+        "workflows": wf.get("summary", {}),
         "links": {
             "command_center": f"{GRAFANA_URL}/d/cyberflight-command-center",
             "grafana": f"{GRAFANA_URL}/d/living-risk-register",
@@ -488,6 +502,26 @@ async def api_triage_run():
 def api_reset_seen():
     _seen_alert_keys.clear()
     return {"status": "cleared"}
+
+
+@app.post("/api/workflows/cve-sweep")
+async def api_wf_cve_sweep():
+    return await run_cve_kev_sweep()
+
+
+@app.post("/api/workflows/infra-review")
+async def api_wf_infra_review():
+    return await run_infra_posture_review()
+
+
+@app.post("/api/workflows/expiry-check")
+async def api_wf_expiry_check():
+    return await run_expiry_governance_check()
+
+
+@app.get("/api/workflows/status")
+async def api_wf_status():
+    return await mcp_get("/tools/get_workflow_summary", {"caller": "cyberflight-console"})
 
 
 @app.get("/v1/models")

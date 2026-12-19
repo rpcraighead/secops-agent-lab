@@ -108,6 +108,31 @@ class McpCallRequest(BaseModel):
     caller: str = "hermes-mcp"
 
 
+class RecordCveRequest(BaseModel):
+    cve_id: str
+    source_feed: str
+    asset_hostname: str
+    component: str
+    severity: str = "High"
+    cvss_score: Optional[float] = None
+    in_cisa_kev: bool = False
+    policy_ref: str = ""
+    risk_posture: str = "unaccepted"
+    summary: str
+    advisory_url: str = ""
+    caller: str = "cyberflight-workflow"
+
+
+class RecordJobRequest(BaseModel):
+    job_name: str
+    cadence: str
+    status: str = "ok"
+    items_checked: int = 0
+    findings_count: int = 0
+    summary: str = ""
+    caller: str = "cyberflight-workflow"
+
+
 @app.get("/health")
 def health():
     pg_ok = False
@@ -364,6 +389,106 @@ def tool_get_audit_log(limit: int = 25, caller: str = "secops-agent"):
     return {"entries": rows}
 
 
+@app.post("/tools/record_cve_finding")
+def tool_record_cve_finding(req: RecordCveRequest):
+    sev = req.severity if req.severity in {"Low", "Medium", "High", "Critical"} else "High"
+    posture = req.risk_posture if req.risk_posture in {"unaccepted", "accepted_compensated", "escalated"} else "unaccepted"
+    clean_sum, flag = sanitize_untrusted_text(req.summary, max_len=900)
+    with psycopg.connect(PG_DSN, autocommit=True, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO cve_findings (
+                    cve_id, source_feed, asset_hostname, component, severity,
+                    cvss_score, in_cisa_kev, policy_ref, risk_posture,
+                    summary, advisory_url, updated_at
+                )
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW())
+                ON CONFLICT (cve_id, asset_hostname) DO UPDATE SET
+                    source_feed = EXCLUDED.source_feed,
+                    component = EXCLUDED.component,
+                    severity = EXCLUDED.severity,
+                    cvss_score = COALESCE(EXCLUDED.cvss_score, cve_findings.cvss_score),
+                    in_cisa_kev = EXCLUDED.in_cisa_kev OR cve_findings.in_cisa_kev,
+                    policy_ref = EXCLUDED.policy_ref,
+                    risk_posture = EXCLUDED.risk_posture,
+                    summary = EXCLUDED.summary,
+                    advisory_url = CASE WHEN EXCLUDED.advisory_url <> '' THEN EXCLUDED.advisory_url ELSE cve_findings.advisory_url END,
+                    updated_at = NOW()
+                RETURNING *;
+                """,
+                (
+                    req.cve_id[:40], req.source_feed[:40], req.asset_hostname, req.component[:80],
+                    sev, req.cvss_score, bool(req.in_cisa_kev), req.policy_ref[:40], posture,
+                    clean_sum, req.advisory_url[:300],
+                ),
+            )
+            row = cur.fetchone()
+    audit(
+        req.caller,
+        "record_cve_finding",
+        "sanitized" if flag else "allowed",
+        flag,
+        f"{req.cve_id} {req.asset_hostname} ({req.source_feed}, KEV={req.in_cisa_kev}, posture={posture})",
+        f"recorded {req.cve_id}",
+    )
+    return {"status": "ok", "guardrail_flag": flag, "finding": row}
+
+
+@app.post("/tools/record_job_run")
+def tool_record_job_run(req: RecordJobRequest):
+    st = req.status if req.status in {"ok", "warning", "error"} else "ok"
+    clean_sum, flag = sanitize_untrusted_text(req.summary, max_len=1000)
+    with psycopg.connect(PG_DSN, autocommit=True, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO scheduled_jobs (job_name, cadence, status, items_checked, findings_count, summary)
+                VALUES (%s,%s,%s,%s,%s,%s)
+                RETURNING *;
+                """,
+                (req.job_name[:64], req.cadence[:32], st, int(req.items_checked), int(req.findings_count), clean_sum),
+            )
+            row = cur.fetchone()
+    audit(
+        req.caller,
+        "record_job_run",
+        "sanitized" if flag else "allowed",
+        flag,
+        f"{req.job_name} ({req.cadence}) status={st} checked={req.items_checked} findings={req.findings_count}",
+        clean_sum[:160],
+    )
+    return {"status": "ok", "job": row}
+
+
+@app.get("/tools/get_workflow_summary")
+def tool_get_workflow_summary(caller: str = "secops-agent"):
+    with psycopg.connect(PG_DSN, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM v_workflow_summary;")
+            summary = cur.fetchone()
+            cur.execute(
+                """
+                SELECT cve_id, source_feed, asset_hostname, component, severity, cvss_score,
+                       in_cisa_kev, policy_ref, risk_posture, summary, advisory_url, updated_at
+                FROM cve_findings
+                ORDER BY in_cisa_kev DESC, updated_at DESC
+                LIMIT 25;
+                """
+            )
+            cves = cur.fetchall()
+            cur.execute(
+                """
+                SELECT job_name, cadence, status, items_checked, findings_count, summary, finished_at
+                FROM scheduled_jobs
+                ORDER BY finished_at DESC
+                LIMIT 15;
+                """
+            )
+            jobs = cur.fetchall()
+    return {"summary": summary, "cves": cves, "jobs": jobs}
+
+
 @app.post("/mcp/call")
 def mcp_call(req: McpCallRequest):
     if req.name not in ALLOWED_TOOLS:
@@ -385,6 +510,12 @@ def mcp_call(req: McpCallRequest):
         return tool_get_fleet_health(caller=req.caller)
     if req.name == "get_audit_log":
         return tool_get_audit_log(limit=int(args.get("limit", 25)), caller=req.caller)
+    if req.name == "record_cve_finding":
+        return tool_record_cve_finding(RecordCveRequest(**args))
+    if req.name == "record_job_run":
+        return tool_record_job_run(RecordJobRequest(**args))
+    if req.name == "get_workflow_summary":
+        return tool_get_workflow_summary(caller=req.caller)
     raise HTTPException(status_code=400, detail="Unhandled tool")
 
 
@@ -396,8 +527,11 @@ def mcp_list_tools():
             {"name": "get_risk_register", "description": "Read Living Risk Register summary, risks, and expiring acceptances"},
             {"name": "upsert_risk", "description": "Policy-checked create/update of a risk record (with history snapshot)"},
             {"name": "create_iris_case", "description": "Open a DFIR-IRIS incident case with sanitized evidence"},
-            {"name": "search_policies", "description": "Search as-built docs, risk acceptances, and runbooks in secops-ragd"},
+            {"name": "search_policies", "description": "Search as-built docs, risk acceptances, and runbooks in CyberFlight RAGD"},
             {"name": "get_fleet_health", "description": "Read Prometheus up/down target health"},
             {"name": "get_audit_log", "description": "Read recent agent guardrail audit entries"},
+            {"name": "record_cve_finding", "description": "Store sanitized CVE/KEV finding correlated against asset & policy posture"},
+            {"name": "record_job_run", "description": "Record a scheduled SecOps workflow execution result"},
+            {"name": "get_workflow_summary", "description": "Read CVE/KEV findings, workflow stats, and recent scheduled job runs"},
         ]
     }

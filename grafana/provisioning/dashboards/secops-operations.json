@@ -89,6 +89,35 @@
           { "matcher": { "id": "byName", "options": "guardrail_decision" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "allowed": { "color": "green", "text": "allowed" }, "sanitized": { "color": "yellow", "text": "sanitized" }, "blocked": { "color": "red", "text": "blocked" } } }] }] }
         ]
       }
+    },
+    {
+      "id": 10, "type": "table", "title": "Authoritative CVE & CISA KEV Correlation (cve_findings)",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 36 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT cve_id, source_feed, asset_hostname, component, severity, in_cisa_kev, risk_posture, policy_ref, summary, advisory_url, updated_at FROM cve_findings ORDER BY in_cisa_kev DESC, updated_at DESC LIMIT 50;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "Critical": { "color": "red", "text": "Critical" }, "High": { "color": "orange", "text": "High" }, "Medium": { "color": "yellow", "text": "Medium" }, "Low": { "color": "green", "text": "Low" } } }] }] },
+          { "matcher": { "id": "byName", "options": "risk_posture" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "unaccepted": { "color": "orange", "text": "unaccepted" }, "accepted_compensated": { "color": "blue", "text": "accepted (RA)" }, "escalated": { "color": "red", "text": "ESCALATED" } } }] }] },
+          { "matcher": { "id": "byName", "options": "in_cisa_kev" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "true": { "color": "red", "text": "KEV" }, "false": { "color": "green", "text": "no" } } }] }] },
+          { "matcher": { "id": "byName", "options": "advisory_url" }, "properties": [{ "id": "links", "value": [{ "title": "Open Advisory", "url": "${__value.raw}", "targetBlank": true }] }] },
+          { "matcher": { "id": "byName", "options": "summary" }, "properties": [{ "id": "custom.width", "value": 340 }] }
+        ]
+      }
+    },
+    {
+      "id": 11, "type": "table", "title": "Scheduled SecOps Workflow History (scheduled_jobs)",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 45 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT finished_at, job_name, cadence, status, items_checked, findings_count, summary FROM scheduled_jobs ORDER BY finished_at DESC LIMIT 20;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "status" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "ok": { "color": "green", "text": "ok" }, "warning": { "color": "yellow", "text": "warning" }, "error": { "color": "red", "text": "error" } } }] }] },
+          { "matcher": { "id": "byName", "options": "summary" }, "properties": [{ "id": "custom.width", "value": 420 }] }
+        ]
+      }
     }
   ]
 }

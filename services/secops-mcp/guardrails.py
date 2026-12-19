@@ -20,6 +20,9 @@ ALLOWED_TOOLS = {
     "search_policies",
     "get_fleet_health",
     "get_audit_log",
+    "record_cve_finding",
+    "record_job_run",
+    "get_workflow_summary",
 }
 
 
