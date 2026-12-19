@@ -36,7 +36,8 @@ dashboard:
     - "192.168.0.0/16"
     - "10.0.0.0/8"
     - "127.0.0.1/32"
-  basic_auth:
-    username: "__HERMES_WEB_USER__"
-    password_hash: "__HERMES_WEB_PASSWORD_HASH__"
-    session_ttl_seconds: 43200
+  oauth:
+    self_hosted:
+      issuer: "__HERMES_OIDC_ISSUER__"
+      client_id: "__HERMES_OIDC_CLIENT_ID__"
+      scopes: "openid profile email"

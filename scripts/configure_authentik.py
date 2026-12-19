@@ -108,7 +108,6 @@ def main():
     proxy_specs = [
         ("cyberflight-agent", "CyberFlight Voice Console", f"https://agent.{DOMAIN}"),
         ("cyberflight-graylog", "Graylog SIEM", f"https://logs.{DOMAIN}"),
-        ("cyberflight-hermes", "CyberFlight Hermes", f"https://hermes.{DOMAIN}"),
     ]
     proxy_provider_pks = []
     for slug, name, ext_host in proxy_specs:
@@ -188,6 +187,13 @@ def main():
             "env_prefix": "PVE_OIDC",
             "launch_url": f"https://pve.{DOMAIN}",
             "redirects": [f"https://pve.{DOMAIN}", "https://192.168.8.200:8006"],
+        },
+        {
+            "slug": "cyberflight-hermes",
+            "name": "CyberFlight Hermes",
+            "env_prefix": "HERMES_OIDC",
+            "launch_url": f"https://hermes.{DOMAIN}",
+            "redirects": [f"https://hermes.{DOMAIN}/auth/callback"],
         },
     ]
 

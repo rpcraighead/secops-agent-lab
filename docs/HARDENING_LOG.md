@@ -179,7 +179,7 @@
   - **DFIR-IRIS (`iris.`):** Pre-created `roncraighead` (`roncraighead@rpc-cyberflight.com`, `Administrators`, client `1` full access) and set `IRIS_AUTHENTICATION_LOCAL_FALLBACK=False`. Verified `/login` → **`302 /oidc-login`** → **`302 https://auth.lab.rpc-cyberflight.com/application/o/authorize/...`** AND `cyberflight-mcp` strict-TLS API key check still returns **`HTTP 200`**.
   - **Proxmox VE (`pve.`):** Added `192.168.8.210 auth.lab.rpc-cyberflight.com` to `/etc/hosts` on `192.168.8.200` (`OIDC discovery: HTTP 200`), set `authentik` as default realm (`--default 1`), confirmed `Administrator` ACL on `/` for `roncraighead@rpc-cyberflight.com@authentik`.
   - **CyberFlight Voice Console (`agent.`):** Zero-click Authentik Proxy SSO active.
-  - **CyberFlight Hermes (`hermes.`):** Confirmed cookie-only auth (does not accept `Authorization: Basic` header); keeps one-time Hermes session login behind the Authentik Proxy gate.
+  - **CyberFlight Hermes (`hermes.` — switched to native OIDC, `2026-12-19T23:51Z`):** Replaced `basic_auth` + Proxy provider with Hermes `v1.0.7`'s built-in `plugins/dashboard_auth/self_hosted` OIDC provider (`CyberFlight Hermes OIDC` `pk=7`, redirect `https://hermes.lab.rpc-cyberflight.com/auth/callback`). Removed old Proxy provider `pk=3` from Embedded Outpost. Verified `/api/auth/providers` returns only `self-hosted` (`supports_password: false`), `GET /` auto-redirects `302 /auth/login?provider=self-hosted&next=%2F` → Authentik OIDC, back-channel OIDC discovery `HTTP 200`, and `/api/status` stays `403`.
 - **Status:** **Stage 4b COMPLETE** — Google SSO + auto-login + Admin privileges live across all consoles.
 - **Rollback:**
   ```bash

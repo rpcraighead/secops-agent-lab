@@ -43,8 +43,6 @@
 		route {
 			@blocked path /api/status
 			respond @blocked 403
-			reverse_proxy /outpost.goauthentik.io/* authentik-server:9000
-			import authentik_auth
 			reverse_proxy cyberflight-hermes:9119
 		}
 	}
