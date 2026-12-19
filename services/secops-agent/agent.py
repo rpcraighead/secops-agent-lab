@@ -26,6 +26,7 @@ TRIAGE_LOOKBACK = int(os.environ.get("TRIAGE_LOOKBACK_SECONDS", "120"))
 GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://192.0.2.10:3000")
 GRAYLOG_URL = os.environ.get("GRAYLOG_EXTERNAL_URI", "http://192.0.2.10:9000/")
 IRIS_URL = os.environ.get("IRIS_URL", "https://192.0.2.10:8443")
+PVE_URL = os.environ.get("PVE_URL", "https://192.0.2.200:8006")
 
 # Detection rules matched against sanitized Graylog events
 RULES = [
@@ -395,7 +396,13 @@ async def api_overview():
         "fleet": fleet.get("targets", []),
         "audit": audit.get("entries", []),
         "triage": _last_triage_status,
-        "links": {"grafana": f"{GRAFANA_URL}/d/living-risk-register", "graylog": GRAYLOG_URL, "iris": IRIS_URL},
+        "links": {
+            "command_center": f"{GRAFANA_URL}/d/cyberflight-command-center",
+            "grafana": f"{GRAFANA_URL}/d/living-risk-register",
+            "proxmox": PVE_URL,
+            "graylog": GRAYLOG_URL,
+            "iris": IRIS_URL,
+        },
     }
 
 

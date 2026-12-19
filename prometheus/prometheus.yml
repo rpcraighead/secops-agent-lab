@@ -9,8 +9,34 @@ scrape_configs:
         labels:
           hostname: secops-core
 
+  - job_name: secops-core-node
+    static_configs:
+      - targets: ["secops-node-exporter:9100"]
+        labels:
+          hostname: secops-core
+          os: ubuntu24
+          posture: control-plane
+
   - job_name: target-fleet
     file_sd_configs:
       - files:
           - /etc/prometheus/targets.json
         refresh_interval: 30s
+
+  - job_name: proxmox-ve
+    metrics_path: /pve
+    params:
+      module: [default]
+      cluster: ['1']
+      node: ['1']
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/pve-targets.json
+        refresh_interval: 30s
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: secops-pve-exporter:9221

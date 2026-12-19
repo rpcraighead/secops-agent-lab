@@ -1,0 +1,94 @@
+{
+  "uid": "secops-operations",
+  "title": "CyberFlight SecOps — Alerts, Triage & Guardrails",
+  "tags": ["cyberflight", "secops", "guardrails", "iris"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-7d", "to": "now" },
+  "editable": true,
+  "links": [
+    { "title": "Command Center", "type": "link", "url": "/d/cyberflight-command-center", "icon": "dashboard", "targetBlank": false },
+    { "title": "Risk Register", "type": "link", "url": "/d/living-risk-register", "icon": "bolt", "targetBlank": false },
+    { "title": "SecOps Ops", "type": "link", "url": "/d/secops-operations", "icon": "doc", "targetBlank": false },
+    { "title": "Proxmox & Storage", "type": "link", "url": "/d/sysops-proxmox-storage", "icon": "cloud", "targetBlank": false },
+    { "title": "Fleet Telemetry", "type": "link", "url": "/d/fleet-telemetry", "icon": "info", "targetBlank": false },
+    { "title": "Graylog", "type": "link", "url": "http://192.0.2.10:9000", "icon": "external link", "targetBlank": true },
+    { "title": "DFIR-IRIS", "type": "link", "url": "https://192.0.2.10:8443", "icon": "external link", "targetBlank": true },
+    { "title": "Proxmox VE", "type": "link", "url": "https://192.0.2.200:8006", "icon": "external link", "targetBlank": true },
+    { "title": "Voice Console", "type": "link", "url": "https://192.0.2.10:8444", "icon": "external link", "targetBlank": true }
+  ],
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Total Alerts Recorded",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT COUNT(*) AS value FROM alerts;" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "orange" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Sanitized Events (Prompt Inj.)",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT COUNT(*) AS value FROM agent_audit_log WHERE guardrail_decision = 'sanitized';" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Blocked Tool Calls",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT COUNT(*) AS value FROM agent_audit_log WHERE guardrail_decision = 'blocked';" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 4, "type": "stat", "title": "Open DFIR-IRIS Cases",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT open_iris_cases AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "purple", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 5, "type": "table", "title": "5×5 Residual Risk Matrix Summary (v_risk_matrix)",
+      "gridPos": { "h": 8, "w": 10, "x": 0, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT likelihood, impact, (likelihood * impact) AS score, risk_count, risk_ids FROM v_risk_matrix ORDER BY (likelihood * impact) DESC;" }]
+    },
+    {
+      "id": 6, "type": "barchart", "title": "Guardrail Decisions Breakdown",
+      "gridPos": { "h": 8, "w": 14, "x": 10, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT guardrail_decision, COUNT(*) AS calls FROM agent_audit_log GROUP BY guardrail_decision ORDER BY calls DESC;" }],
+      "options": { "showValue": "always", "orientation": "horizontal" }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Risk Score Change Events Over Time",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 12 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "rawSql": "SELECT date_trunc('minute', recorded_at) AS time, MAX(residual_score) AS \"Peak Residual\", AVG(residual_score) AS \"Avg Residual\" FROM risk_history WHERE $__timeFilter(recorded_at) GROUP BY 1 ORDER BY 1;" }],
+      "fieldConfig": { "defaults": { "min": 0, "max": 25, "custom": { "lineWidth": 2, "fillOpacity": 12 } }, "overrides": [] }
+    },
+    {
+      "id": 8, "type": "table", "title": "Recent Security Alerts & Escalations",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 19 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT created_at, asset_hostname, rule_id, severity, risk_id, iris_case_id, summary FROM alerts ORDER BY created_at DESC LIMIT 30;" }]
+    },
+    {
+      "id": 9, "type": "table", "title": "Full Autonomous Agent Guardrail Audit Log (Last 50)",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 27 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT created_at, caller, tool_name, guardrail_decision, guardrail_flag, args_summary, result_summary FROM agent_audit_log ORDER BY created_at DESC LIMIT 50;" }],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "guardrail_decision" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "allowed": { "color": "green", "text": "allowed" }, "sanitized": { "color": "yellow", "text": "sanitized" }, "blocked": { "color": "red", "text": "blocked" } } }] }] }
+        ]
+      }
+    }
+  ]
+}

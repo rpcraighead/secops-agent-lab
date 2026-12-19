@@ -1,17 +1,29 @@
 {
   "uid": "fleet-telemetry",
-  "title": "Target Fleet Telemetry",
-  "tags": ["secops", "prometheus", "fleet"],
+  "title": "CyberFlight SysOps — Target Fleet & Core Host Telemetry",
+  "tags": ["cyberflight", "sysops", "prometheus", "fleet"],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "15s",
   "time": { "from": "now-1h", "to": "now" },
+  "editable": true,
+  "links": [
+    { "title": "Command Center", "type": "link", "url": "/d/cyberflight-command-center", "icon": "dashboard", "targetBlank": false },
+    { "title": "Risk Register", "type": "link", "url": "/d/living-risk-register", "icon": "bolt", "targetBlank": false },
+    { "title": "SecOps Ops", "type": "link", "url": "/d/secops-operations", "icon": "doc", "targetBlank": false },
+    { "title": "Proxmox & Storage", "type": "link", "url": "/d/sysops-proxmox-storage", "icon": "cloud", "targetBlank": false },
+    { "title": "Fleet Telemetry", "type": "link", "url": "/d/fleet-telemetry", "icon": "info", "targetBlank": false },
+    { "title": "Graylog", "type": "link", "url": "http://192.0.2.10:9000", "icon": "external link", "targetBlank": true },
+    { "title": "DFIR-IRIS", "type": "link", "url": "https://192.0.2.10:8443", "icon": "external link", "targetBlank": true },
+    { "title": "Proxmox VE", "type": "link", "url": "https://192.0.2.200:8006", "icon": "external link", "targetBlank": true },
+    { "title": "Voice Console", "type": "link", "url": "https://192.0.2.10:8444", "icon": "external link", "targetBlank": true }
+  ],
   "panels": [
     {
       "id": 1,
       "type": "stat",
-      "title": "Target Up/Down Status",
+      "title": "Host & Exporter Up/Down Status",
       "gridPos": { "h": 5, "w": 24, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
       "targets": [{ "refId": "A", "expr": "up", "legendFormat": "{{hostname}} ({{job}})" }],
@@ -52,13 +64,25 @@
       "id": 4,
       "type": "bargauge",
       "title": "Root / C: Disk Used %",
-      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 13 },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 13 },
       "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
       "targets": [
         { "refId": "A", "expr": "(1 - (node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay\"})) * 100", "legendFormat": "{{hostname}} /" },
         { "refId": "B", "expr": "(1 - (windows_logical_disk_free_bytes{volume=\"C:\"} / windows_logical_disk_size_bytes{volume=\"C:\"})) * 100", "legendFormat": "{{hostname}} C:" }
       ],
       "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 75 }, { "color": "red", "value": 90 }] } }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Network Receive Throughput (bytes/s)",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (hostname) (rate(node_network_receive_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[2m]))", "legendFormat": "{{hostname}} RX" },
+        { "refId": "B", "expr": "sum by (hostname) (rate(windows_net_bytes_received_total[2m]))", "legendFormat": "{{hostname}} RX" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "Bps" }, "overrides": [] }
     }
   ]
 }

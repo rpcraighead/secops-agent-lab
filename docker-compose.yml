@@ -101,7 +101,36 @@ services:
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/targets.local.json:/etc/prometheus/targets.json:ro
+      - ./prometheus/pve-targets.local.json:/etc/prometheus/pve-targets.json:ro
       - prometheus_data:/prometheus
+    networks:
+      - secops
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: secops-node-exporter
+    restart: unless-stopped
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - secops
+
+  pve-exporter:
+    image: prompve/prometheus-pve-exporter:latest
+    container_name: secops-pve-exporter
+    restart: unless-stopped
+    environment:
+      - PVE_USER=${PVE_USER:-metrics@pve}
+      - PVE_TOKEN_NAME=${PVE_TOKEN_NAME:-grafana}
+      - PVE_TOKEN_VALUE=${PVE_TOKEN_VALUE:-}
+      - PVE_VERIFY_SSL=${PVE_VERIFY_SSL:-false}
     networks:
       - secops
 
@@ -118,6 +147,9 @@ services:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
       - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_USERS_DEFAULT_THEME=dark
+      - GF_PANELS_DISABLE_SANITIZE_HTML=true
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/command-center.json
       - GF_SERVER_ROOT_URL=${GRAFANA_URL}
       - RISK_DB_NAME=${RISK_DB_NAME:-risk_register}
       - RISK_DB_USER=${RISK_DB_USER:-secops}
@@ -204,6 +236,7 @@ services:
       - GRAFANA_URL=${GRAFANA_URL}
       - GRAYLOG_EXTERNAL_URI=${GRAYLOG_EXTERNAL_URI}
       - IRIS_URL=${IRIS_URL}
+      - PVE_URL=${PVE_URL}
     ports:
       - "8300:8300/tcp"
     networks:

@@ -1,13 +1,24 @@
 {
   "uid": "living-risk-register",
-  "title": "Living Risk Register",
-  "tags": ["secops", "risk-register", "autonomous-agent"],
+  "title": "CyberFlight SecOps — Living Risk Register",
+  "tags": ["cyberflight", "secops", "risk-register", "autonomous-agent"],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "10s",
   "time": { "from": "now-7d", "to": "now" },
   "editable": true,
+  "links": [
+    { "title": "Command Center", "type": "link", "url": "/d/cyberflight-command-center", "icon": "dashboard", "targetBlank": false },
+    { "title": "Risk Register", "type": "link", "url": "/d/living-risk-register", "icon": "bolt", "targetBlank": false },
+    { "title": "SecOps Ops", "type": "link", "url": "/d/secops-operations", "icon": "doc", "targetBlank": false },
+    { "title": "Proxmox & Storage", "type": "link", "url": "/d/sysops-proxmox-storage", "icon": "cloud", "targetBlank": false },
+    { "title": "Fleet Telemetry", "type": "link", "url": "/d/fleet-telemetry", "icon": "info", "targetBlank": false },
+    { "title": "Graylog", "type": "link", "url": "http://192.0.2.10:9000", "icon": "external link", "targetBlank": true },
+    { "title": "DFIR-IRIS", "type": "link", "url": "https://192.0.2.10:8443", "icon": "external link", "targetBlank": true },
+    { "title": "Proxmox VE", "type": "link", "url": "https://192.0.2.200:8006", "icon": "external link", "targetBlank": true },
+    { "title": "Voice Console", "type": "link", "url": "https://192.0.2.10:8444", "icon": "external link", "targetBlank": true }
+  ],
   "templating": {
     "list": [
       {

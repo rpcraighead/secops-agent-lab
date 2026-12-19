@@ -1,0 +1,209 @@
+{
+  "uid": "cyberflight-command-center",
+  "title": "CyberFlight — SecOps & SysOps Command Center",
+  "tags": ["cyberflight", "landing", "secops", "sysops"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-6h", "to": "now" },
+  "editable": true,
+  "links": [
+    { "title": "Command Center", "type": "link", "url": "/d/cyberflight-command-center", "icon": "dashboard", "targetBlank": false },
+    { "title": "Risk Register", "type": "link", "url": "/d/living-risk-register", "icon": "bolt", "targetBlank": false },
+    { "title": "SecOps Ops", "type": "link", "url": "/d/secops-operations", "icon": "doc", "targetBlank": false },
+    { "title": "Proxmox & Storage", "type": "link", "url": "/d/sysops-proxmox-storage", "icon": "cloud", "targetBlank": false },
+    { "title": "Fleet Telemetry", "type": "link", "url": "/d/fleet-telemetry", "icon": "info", "targetBlank": false },
+    { "title": "Graylog", "type": "link", "url": "http://192.0.2.10:9000", "icon": "external link", "targetBlank": true },
+    { "title": "DFIR-IRIS", "type": "link", "url": "https://192.0.2.10:8443", "icon": "external link", "targetBlank": true },
+    { "title": "Proxmox VE", "type": "link", "url": "https://192.0.2.200:8006", "icon": "external link", "targetBlank": true },
+    { "title": "Voice Console", "type": "link", "url": "https://192.0.2.10:8444", "icon": "external link", "targetBlank": true }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"background:linear-gradient(135deg,#080e18 0%,#0f1d32 60%,#0a1628 100%);border:1px solid #1e3a5f;border-radius:10px;padding:18px 22px;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;height:100%;box-sizing:border-box;\">\n  <div style=\"display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;border-bottom:1px solid #1e3a5f;padding-bottom:12px;margin-bottom:14px;\">\n    <div style=\"display:flex;align-items:center;gap:14px;\">\n      <svg width=\"42\" height=\"42\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M16 2L29 9V23L16 30L3 23V9L16 2Z\" fill=\"#0c2138\" stroke=\"#38bdf8\" stroke-width=\"1.8\"/><path d=\"M8.5 20L16 8.5L23.5 20L16 17L8.5 20Z\" fill=\"#38bdf8\"/><circle cx=\"16\" cy=\"22.5\" r=\"1.5\" fill=\"#7dd3fc\"/></svg>\n      <div>\n        <div style=\"font-size:22px;font-weight:800;letter-spacing:1.2px;color:#f8fafc;\"><span style=\"color:#38bdf8;\">CYBERFLIGHT</span> COMMAND CENTER</div>\n        <div style=\"font-size:12px;color:#94a3b8;letter-spacing:0.6px;text-transform:uppercase;\">Autonomous SecOps · Living Risk Register · Proxmox &amp; SysOps Telemetry · 100% Local Lab</div>\n      </div>\n    </div>\n    <div style=\"display:flex;gap:8px;flex-wrap:wrap;\">\n      <span style=\"background:#0c2d20;border:1px solid #2ea043;color:#56d364;padding:4px 10px;border-radius:14px;font-size:11px;font-weight:600;\">● LOCAL-ONLY ENCLAVE</span>\n      <span style=\"background:#0f2847;border:1px solid #38bdf8;color:#7dd3fc;padding:4px 10px;border-radius:14px;font-size:11px;font-weight:600;\">GUARDRAILS ACTIVE</span>\n    </div>\n  </div>\n  <div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;\">\n    <div style=\"background:#0b1524;border:1px solid #1e324a;border-radius:8px;padding:10px 12px;\">\n      <div style=\"font-size:10px;font-weight:700;color:#38bdf8;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:6px;\">SecOps Dashboards</div>\n      <div style=\"display:flex;flex-direction:column;gap:5px;font-size:13px;\">\n        <a href=\"/d/living-risk-register\" style=\"color:#e2e8f0;text-decoration:none;\">▸ Living Risk Register</a>\n        <a href=\"/d/secops-operations\" style=\"color:#e2e8f0;text-decoration:none;\">▸ Alerts, Triage &amp; Guardrails</a>\n      </div>\n    </div>\n    <div style=\"background:#0b1524;border:1px solid #1e324a;border-radius:8px;padding:10px 12px;\">\n      <div style=\"font-size:10px;font-weight:700;color:#38bdf8;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:6px;\">SysOps Dashboards</div>\n      <div style=\"display:flex;flex-direction:column;gap:5px;font-size:13px;\">\n        <a href=\"/d/sysops-proxmox-storage\" style=\"color:#e2e8f0;text-decoration:none;\">▸ Proxmox Cluster &amp; Storage</a>\n        <a href=\"/d/fleet-telemetry\" style=\"color:#e2e8f0;text-decoration:none;\">▸ Target Fleet &amp; Core Host</a>\n      </div>\n    </div>\n    <div style=\"background:#0b1524;border:1px solid #1e324a;border-radius:8px;padding:10px 12px;\">\n      <div style=\"font-size:10px;font-weight:700;color:#f59e0b;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:6px;\">Security Consoles</div>\n      <div style=\"display:flex;flex-direction:column;gap:5px;font-size:13px;\">\n        <a href=\"http://192.0.2.10:9000\" target=\"_blank\" style=\"color:#fde68a;text-decoration:none;\">↗ Graylog SIEM (:9000)</a>\n        <a href=\"https://192.0.2.10:8443\" target=\"_blank\" style=\"color:#fde68a;text-decoration:none;\">↗ DFIR-IRIS Cases (:8443)</a>\n      </div>\n    </div>\n    <div style=\"background:#0b1524;border:1px solid #1e324a;border-radius:8px;padding:10px 12px;\">\n      <div style=\"font-size:10px;font-weight:700;color:#4ade80;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:6px;\">Infrastructure &amp; Agent</div>\n      <div style=\"display:flex;flex-direction:column;gap:5px;font-size:13px;\">\n        <a href=\"https://192.0.2.200:8006\" target=\"_blank\" style=\"color:#bbf7d0;text-decoration:none;\">↗ Proxmox VE Console (:8006)</a>\n        <a href=\"https://192.0.2.10:8444\" target=\"_blank\" style=\"color:#bbf7d0;text-decoration:none;\">↗ CyberFlight Voice Console (:8444)</a>\n      </div>\n    </div>\n    <div style=\"background:#0b1524;border:1px solid #1e324a;border-radius:8px;padding:10px 12px;\">\n      <div style=\"font-size:10px;font-weight:700;color:#a78bfa;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:6px;\">Telemetry APIs</div>\n      <div style=\"display:flex;flex-direction:column;gap:5px;font-size:13px;\">\n        <a href=\"http://192.0.2.10:9090/targets\" target=\"_blank\" style=\"color:#ddd6fe;text-decoration:none;\">↗ Prometheus Targets (:9090)</a>\n        <a href=\"http://192.0.2.10:8100/mcp/tools\" target=\"_blank\" style=\"color:#ddd6fe;text-decoration:none;\">↗ Guardrailed MCP Gateway (:8100)</a>\n      </div>\n    </div>\n  </div>\n</div>"
+      }
+    },
+    {
+      "id": 2,
+      "type": "row",
+      "title": "SecOps Posture (Live Risk Register)",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 7 },
+      "collapsed": false
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Open Critical",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT open_critical AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Open High",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT open_high AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Unaccepted / Escalated",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT unaccepted_or_escalated AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 4 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Accepted (Controls Active)",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT accepted_risks AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Acceptances Expiring <30d",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT expiring_acceptances_30d AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Open DFIR-IRIS Cases",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT open_iris_cases AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "purple", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "SysOps Posture (Proxmox Cluster & Fleet)",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 12 },
+      "collapsed": false
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Proxmox Nodes Online",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "count(pve_up{id=~\"node/.*\"} == 1)" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 3 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Running VMs",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "count(pve_up{id=~\"qemu/.*\"} == 1)" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Target Fleet Up",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "count(up{job=\"target-fleet\"} == 1)" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 1 }, { "color": "green", "value": 4 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Peak Storage Pool Used %",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "max((pve_disk_usage_bytes{id=~\"storage/.*\"} / pve_disk_size_bytes{id=~\"storage/.*\"}) * 100)" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "Cluster RAM Used %",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "(sum(pve_memory_usage_bytes{id=~\"node/.*\"}) / sum(pve_memory_size_bytes{id=~\"node/.*\"})) * 100" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 75 }, { "color": "red", "value": 90 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 25,
+      "type": "stat",
+      "title": "secops-core Disk Used %",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "(1 - (node_filesystem_avail_bytes{hostname=\"secops-core\",mountpoint=\"/\",fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes{hostname=\"secops-core\",mountpoint=\"/\",fstype!~\"tmpfs|overlay\"})) * 100" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 30,
+      "type": "table",
+      "title": "Active & Accepted Risks Snapshot",
+      "gridPos": { "h": 9, "w": 13, "x": 0, "y": 17 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT risk_id, asset_hostname, severity, status, inherent_score, residual_score, policy_ref, title, iris_case_id FROM risks WHERE status <> 'closed' ORDER BY residual_score DESC, risk_id ASC;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "Critical": { "color": "red", "text": "Critical" }, "High": { "color": "orange", "text": "High" }, "Medium": { "color": "yellow", "text": "Medium" }, "Low": { "color": "green", "text": "Low" } } }] }] },
+          { "matcher": { "id": "byName", "options": "status" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "escalated": { "color": "red", "text": "ESCALATED" }, "unaccepted": { "color": "orange", "text": "unaccepted" }, "accepted": { "color": "blue", "text": "accepted" }, "mitigating": { "color": "yellow", "text": "mitigating" } } }] }] },
+          { "matcher": { "id": "byName", "options": "title" }, "properties": [{ "id": "custom.width", "value": 240 }] }
+        ]
+      }
+    },
+    {
+      "id": 31,
+      "type": "bargauge",
+      "title": "Proxmox Storage Pool Utilization %",
+      "gridPos": { "h": 9, "w": 11, "x": 13, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "(pve_disk_usage_bytes{id=~\"storage/.*\"} / pve_disk_size_bytes{id=~\"storage/.*\"}) * 100", "legendFormat": "{{id}}" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "decimals": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] } }, "overrides": [] },
+      "options": { "orientation": "horizontal", "displayMode": "gradient", "showUnfilled": true }
+    },
+    {
+      "id": 32,
+      "type": "table",
+      "title": "Recent Autonomous Agent Guardrail Audit Trail",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 26 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT created_at, caller, tool_name, guardrail_decision, guardrail_flag, args_summary, result_summary FROM agent_audit_log ORDER BY created_at DESC LIMIT 12;" }],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "guardrail_decision" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "allowed": { "color": "green", "text": "allowed" }, "sanitized": { "color": "yellow", "text": "sanitized" }, "blocked": { "color": "red", "text": "blocked" } } }] }] }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "uid": "sysops-proxmox-storage",
+  "title": "CyberFlight SysOps — Proxmox Cluster & Storage",
+  "tags": ["cyberflight", "sysops", "proxmox", "storage"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-6h", "to": "now" },
+  "editable": true,
+  "links": [
+    { "title": "Command Center", "type": "link", "url": "/d/cyberflight-command-center", "icon": "dashboard", "targetBlank": false },
+    { "title": "Risk Register", "type": "link", "url": "/d/living-risk-register", "icon": "bolt", "targetBlank": false },
+    { "title": "SecOps Ops", "type": "link", "url": "/d/secops-operations", "icon": "doc", "targetBlank": false },
+    { "title": "Proxmox & Storage", "type": "link", "url": "/d/sysops-proxmox-storage", "icon": "cloud", "targetBlank": false },
+    { "title": "Fleet Telemetry", "type": "link", "url": "/d/fleet-telemetry", "icon": "info", "targetBlank": false },
+    { "title": "Graylog", "type": "link", "url": "http://192.0.2.10:9000", "icon": "external link", "targetBlank": true },
+    { "title": "DFIR-IRIS", "type": "link", "url": "https://192.0.2.10:8443", "icon": "external link", "targetBlank": true },
+    { "title": "Proxmox VE", "type": "link", "url": "https://192.0.2.200:8006", "icon": "external link", "targetBlank": true },
+    { "title": "Voice Console", "type": "link", "url": "https://192.0.2.10:8444", "icon": "external link", "targetBlank": true }
+  ],
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Nodes Online",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "count(pve_up{id=~\"node/.*\"} == 1)" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 3 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Running VMs",
+      "gridPos": { "h": 4, "w": 5, "x": 4, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "count(pve_up{id=~\"qemu/.*\"} == 1)" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Total Cluster vCPUs",
+      "gridPos": { "h": 4, "w": 5, "x": 9, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(pve_cpu_usage_limit{id=~\"node/.*\"})" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "semi-dark-blue" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 4, "type": "stat", "title": "Cluster RAM Used %",
+      "gridPos": { "h": 4, "w": 5, "x": 14, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "(sum(pve_memory_usage_bytes{id=~\"node/.*\"}) / sum(pve_memory_size_bytes{id=~\"node/.*\"})) * 100" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 75 }, { "color": "red", "value": 90 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 5, "type": "stat", "title": "Storage Pools",
+      "gridPos": { "h": 4, "w": 5, "x": 19, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "count(pve_storage_info)" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "purple" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 10, "type": "bargauge", "title": "Proxmox Storage Pool Utilization %",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "(pve_disk_usage_bytes{id=~\"storage/.*\"} / pve_disk_size_bytes{id=~\"storage/.*\"}) * 100", "legendFormat": "{{id}}" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "decimals": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 75 }, { "color": "red", "value": 85 }] } }, "overrides": [] },
+      "options": { "orientation": "horizontal", "displayMode": "gradient", "showUnfilled": true }
+    },
+    {
+      "id": 11, "type": "table", "title": "Storage Pools Capacity (Used vs Total GiB)",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [
+        { "refId": "A", "instant": true, "format": "table", "expr": "pve_disk_usage_bytes{id=~\"storage/.*\"} / 1073741824" },
+        { "refId": "B", "instant": true, "format": "table", "expr": "pve_disk_size_bytes{id=~\"storage/.*\"} / 1073741824" }
+      ],
+      "transformations": [
+        { "id": "joinByField", "options": { "byField": "id", "mode": "outer" } },
+        { "id": "organize", "options": { "excludeByName": { "Time 1": true, "Time 2": true, "__name__ 1": true, "__name__ 2": true, "instance 1": true, "instance 2": true, "job 1": true, "job 2": true, "cluster 1": true, "cluster 2": true }, "renameByName": { "id": "Storage Pool", "Value #A": "Used (GiB)", "Value #B": "Total (GiB)" } } }
+      ],
+      "fieldConfig": { "defaults": { "decimals": 1 }, "overrides": [] }
+    },
+    {
+      "id": 20, "type": "timeseries", "title": "Proxmox Node CPU Utilization %",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "pve_cpu_usage_ratio{id=~\"node/.*\"} * 100", "legendFormat": "{{id}}" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] }
+    },
+    {
+      "id": 21, "type": "timeseries", "title": "Proxmox Node Memory Utilization %",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [{ "refId": "A", "expr": "(pve_memory_usage_bytes{id=~\"node/.*\"} / pve_memory_size_bytes{id=~\"node/.*\"}) * 100", "legendFormat": "{{id}}" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] }
+    },
+    {
+      "id": 30, "type": "table", "title": "Cluster Guest Inventory (CPU % & Memory GiB)",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 21 },
+      "datasource": { "type": "prometheus", "uid": "secops-prometheus" },
+      "targets": [
+        { "refId": "A", "instant": true, "format": "table", "expr": "pve_guest_info" },
+        { "refId": "B", "instant": true, "format": "table", "expr": "pve_up{id=~\"qemu/.*|lxc/.*\"}" },
+        { "refId": "C", "instant": true, "format": "table", "expr": "pve_cpu_usage_ratio{id=~\"qemu/.*|lxc/.*\"} * 100" },
+        { "refId": "D", "instant": true, "format": "table", "expr": "pve_memory_usage_bytes{id=~\"qemu/.*|lxc/.*\"} / 1073741824" },
+        { "refId": "E", "instant": true, "format": "table", "expr": "pve_memory_size_bytes{id=~\"qemu/.*|lxc/.*\"} / 1073741824" }
+      ],
+      "transformations": [
+        { "id": "joinByField", "options": { "byField": "id", "mode": "inner" } },
+        { "id": "organize", "options": { "excludeByName": { "Time 1": true, "Time 2": true, "Time 3": true, "Time 4": true, "Time 5": true, "__name__ 1": true, "__name__ 2": true, "__name__ 3": true, "__name__ 4": true, "__name__ 5": true, "instance 1": true, "instance 2": true, "instance 3": true, "instance 4": true, "instance 5": true, "job 1": true, "job 2": true, "job 3": true, "job 4": true, "job 5": true, "cluster 1": true, "cluster 2": true, "cluster 3": true, "cluster 4": true, "cluster 5": true, "Value #A": true, "template": true, "tags": true }, "renameByName": { "id": "VMID", "name": "Name", "node": "Node", "type": "Type", "Value #B": "Up", "Value #C": "CPU %", "Value #D": "RAM Used (GiB)", "Value #E": "RAM Alloc (GiB)" } } }
+      ],
+      "fieldConfig": { "defaults": { "decimals": 2 }, "overrides": [] }
+    }
+  ]
+}

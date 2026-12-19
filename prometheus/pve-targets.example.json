@@ -1,0 +1,6 @@
+[
+  {
+    "targets": ["192.0.2.200"],
+    "labels": { "cluster": "cyberflight-pve" }
+  }
+]

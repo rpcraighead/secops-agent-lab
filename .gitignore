@@ -9,6 +9,8 @@ secrets/
 
 # Local inventory / runtime state
 prometheus/targets.local.json
+prometheus/pve-targets.local.json
+grafana/dashboards-live/
 data/
 iris-web/
 *.log

@@ -1,33 +1,72 @@
-# Architecture
+# CyberFlight Architecture — Autonomous SecOps & SysOps Lab
 
-## Design Goals
+## Design Principles
 
-1. **100% Local Operation:** Telemetry, vector indexing, risk register storage, ticketing, and LLM inference stay on the local lab network with zero mandatory cloud APIs.
-2. **Zero-Credential Target Boundary:** The SecOps agent holds **no SSH keys** and **no write access** to target VMs. All target visibility flows through centralized Graylog and Prometheus.
-3. **Policy-Aware Risk Scoring:** Rather than treating every vulnerability identically, the agent retrieves documented risk acceptances and compensating controls from `secops-ragd` (Qdrant) to distinguish *unaccepted* risks from *accepted/compensated* risks—and detects when compensating controls are bypassed.
-4. **Deterministic Fallback:** When the external local LLM endpoint (e.g., `Qwen4:35b` on Strata) is unreachable, the triage engine automatically falls back to deterministic policy-based scoring so risk updates and alerting stay continuous.
+1. **100% Local Enclave:** Telemetry, vector indexing, risk register storage, ticketing, hypervisor metrics, and LLM inference stay inside the local network with zero mandatory cloud APIs.
+2. **Least-Privilege Boundaries:**
+   - The SecOps agent holds **zero SSH keys** and **no write access** to target VMs.
+   - Proxmox monitoring uses a dedicated read-only **`PVEAuditor`** API token (`metrics@pve!grafana` scoped to `/`).
+3. **Policy-Aware Risk Scoring:** `secops-ragd` (Qdrant) supplies as-built asset context, active Risk Acceptances (`RA-*`), and runbooks (`RB-*`) so the agent distinguishes *unaccepted* risks from *accepted/compensated* risks—and detects when compensating controls fail.
+4. **Deterministic Fallback:** When the local LLM endpoint (e.g., `Qwen4:35b` on Strata) is offline, the agent switches seamlessly to deterministic policy-engine scoring so risk updates and ticketing continue uninterrupted.
 
-## Component Layout
+## System Topology & Trust Boundaries
 
-| Layer | Component | Purpose | Approximate RAM |
-|---|---|---|---:|
-| Log SIEM | Graylog 6.1 + OpenSearch 2.17 + MongoDB 6 | Syslog (`5140`), Beats (`5044`), GELF (`12201`) ingestion & search | ~3.5–4.5 GiB |
-| Metrics | Prometheus + `node_exporter` / `windows_exporter` | Host health & availability scraping | ~250 MiB |
-| Living Risk Register | PostgreSQL 16 + Grafana 11 | Relational risk DB, history snapshots, and auto-provisioned dashboards | ~500 MiB |
-| SOC Ticketing | DFIR-IRIS (`v2.4.29`) | Cases, alerts, IOCs, and asset links via REST API | ~1.5–2.0 GiB |
-| Policy RAG | `secops-ragd` + Qdrant | As-built docs, risk acceptances, and response runbooks | ~250 MiB |
-| Agent Boundary | `secops-mcp` + `secops-agent` + Caddy HTTPS | Guardrailed tool gateway, autonomous triage loop, mobile voice console | ~300 MiB |
+```mermaid
+flowchart TB
+    Op["Operator Phone / MacBook (Browser, Voice, Hermes Skill)"]
 
-## Trust Boundaries
+    subgraph Core["secops-core (Docker Compose Host)"]
+        Grafana["Grafana 11.4 (:3000) — CyberFlight Command Center"]
+        Graylog["Graylog 6.1 (:9000) + OpenSearch 2.17 + MongoDB 6"]
+        IRIS["DFIR-IRIS v2.4.29 (:8443)"]
+        Prom["Prometheus 3.1 (:9090)"]
+        PVEExp["pve-exporter (:9221)"]
+        NodeExp["node-exporter (:9100)"]
+        PG["PostgreSQL 16 (Living Risk Register + Audit Log)"]
+        Qdrant["Qdrant + secops-ragd (:8200)"]
+        MCP["secops-mcp (:8100) — Guardrails & Allowlist"]
+        Agent["secops-agent (:8300) — Triage + /v1 API"]
+        Caddy["Caddy HTTPS (:8444) — Internal TLS"]
+    end
 
-```text
-[Untrusted Target VMs] --outbound syslog/GELF/metrics--> [Graylog / Prometheus]
-                                                                 │ (Read-only API)
-                                                                 ▼
-[Operator Phone/Laptop] --HTTPS :8444--> [secops-agent] --> [secops-mcp] --> [Postgres Risk DB]
-                                              │                  │       └──► [DFIR-IRIS API]
-                                              ▼                  ▼
-                                       [Local LLM /v1]    [agent_audit_log]
+    subgraph Infra["Proxmox VE Cluster & Target Fleet"]
+        PVE["Proxmox VE API (:8006) — PVEAuditor RO Token"]
+        Targets["Targets: CentOS 7 (EOL) · Rocky 9 (Tomcat) · Ubuntu 22 (PHP 7.4) · Win10 (Sysmon)"]
+    end
+
+    LLM["Local GPU Host — Strata (Qwen4:35b /v1)"]
+
+    Op -->|"View dashboards / launch consoles"| Grafana
+    Op -->|"HTTPS Voice / Chat"| Caddy --> Agent
+    Agent --> MCP
+    Agent -.->|"Optional /v1"| LLM
+    MCP -->|"RO sanitized query"| Graylog
+    MCP -->|"Policy search"| Qdrant
+    MCP -->|"Risk upsert + audit"| PG
+    MCP -->|"Case creation"| IRIS
+    Grafana --> PG
+    Grafana --> Prom
+    Prom --> PVEExp -->|"RO API"| PVE
+    Prom --> NodeExp
+    Prom -->|"node_exporter / windows_exporter"| Targets
+    Targets -->|"Outbound Syslog :5140 / GELF :12201"| Graylog
 ```
 
-Every log line pulled from Graylog is treated as **untrusted data** and passed through `guardrails.py` before reaching any prompt or database write.
+## Component Inventory
+
+| Layer | Component | Purpose | Typical RAM |
+|---|---|---|---:|
+| Command Center | Grafana 11.4 (`:3000`) | CyberFlight landing page + 4 SecOps/SysOps dashboards | ~180 MiB |
+| Log SIEM | Graylog 6.1 + OpenSearch 2.17 + MongoDB 6 | Syslog (`5140`), Beats (`5044`), GELF (`12201`) ingestion & search | ~3.5–4.5 GiB |
+| Metrics | Prometheus 3.1 + `pve-exporter` + `node_exporter` | Proxmox nodes/VMs/storage pools + core host + target fleet | ~300 MiB |
+| Living Risk Register | PostgreSQL 16 | Relational risk DB, history snapshots, alerts, `agent_audit_log` | ~150 MiB |
+| SOC Ticketing | DFIR-IRIS `v2.4.29` (`:8443`) | Cases, alerts, IOCs, and asset links via REST API | ~1.5–2.0 GiB |
+| Policy RAG | `secops-ragd` (`:8200`) + Qdrant | As-built docs, risk acceptances, and response runbooks | ~250 MiB |
+| Agent Boundary | `secops-mcp` (`:8100`) + `secops-agent` (`:8300`) + Caddy (`:8444`) | Guardrailed tool gateway, triage loop, HTTPS voice console | ~300 MiB |
+| Hypervisor Monitoring | Proxmox VE `metrics@pve!grafana` | Read-only `PVEAuditor` token for nodes, VMs, and storage pools | N/A |
+
+## Sanitization & Secrets Model
+
+- Committed configs use RFC 5737 placeholders (`192.0.2.10`, `192.0.2.200`).
+- Live credentials, tokens, and target IPs live exclusively in gitignored `0600` `.env`, `prometheus/targets.local.json`, and `prometheus/pve-targets.local.json`.
+- `scripts/render-live-urls.sh` populates live console links strictly on the deployed copy.

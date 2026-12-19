@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SecOps Agent Console</title>
+  <title>CyberFlight — SecOps Agent Console</title>
   <style>
-    :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --red:#f85149; --orange:#d29922; --blue:#388bfd; --green:#3fb950; }
+    :root { --bg:#080e18; --card:#0f1826; --border:#1e324a; --text:#e6edf3; --muted:#8fa3b8; --accent:#38bdf8; --red:#f85149; --orange:#d29922; --blue:#388bfd; --green:#3fb950; }
     * { box-sizing: border-box; }
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; min-height:100vh; }
     header { padding:12px 18px; border-bottom:1px solid var(--border); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:var(--card); }
@@ -41,9 +41,14 @@
 </head>
 <body>
   <header>
-    <h1>SecOps Agent Lab — Analyst &amp; Voice Console</h1>
+    <h1 style="display:flex;align-items:center;gap:10px;">
+      <svg width="26" height="26" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 3L28 9.5V22.5L16 29L4 22.5V9.5L16 3Z" stroke="#38bdf8" stroke-width="2"/><path d="M9 19L16 9L23 19L16 16.5L9 19Z" fill="#38bdf8" fill-opacity="0.85"/></svg>
+      <span><span style="color:#38bdf8;">CYBERFLIGHT</span> · SecOps Agent Console</span>
+    </h1>
     <div class="nav">
-      <a id="lnk-grafana" href="#" target="_blank">Grafana Risk Register</a>
+      <a id="lnk-cmd" href="#" target="_blank">Command Center</a>
+      <a id="lnk-grafana" href="#" target="_blank">Living Risk Register</a>
+      <a id="lnk-pve" href="#" target="_blank">Proxmox</a>
       <a id="lnk-graylog" href="#" target="_blank">Graylog</a>
       <a id="lnk-iris" href="#" target="_blank">DFIR-IRIS</a>
     </div>
@@ -154,7 +159,9 @@ async function refreshOverview() {
     document.getElementById('k-acc').textContent = d.summary.accepted_risks ?? 0;
     document.getElementById('k-iris').textContent = d.summary.open_iris_cases ?? 0;
     document.getElementById('llm-pill').textContent = 'llm: ' + (d.triage.last_llm_status || 'init');
+    document.getElementById('lnk-cmd').href = d.links.command_center || d.links.grafana.replace('living-risk-register','cyberflight-command-center');
     document.getElementById('lnk-grafana').href = d.links.grafana;
+    document.getElementById('lnk-pve').href = d.links.proxmox || '#';
     document.getElementById('lnk-graylog').href = d.links.graylog;
     document.getElementById('lnk-iris').href = d.links.iris;
     document.getElementById('riskList').innerHTML = d.risks.map(x =>
