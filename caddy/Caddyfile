@@ -6,5 +6,17 @@ https://:8444 {
 	tls internal {
 		on_demand
 	}
-	reverse_proxy secops-agent:8300
+
+	@hermes_root path /hermes
+	redir @hermes_root /hermes/ 308
+
+	handle_path /hermes/* {
+		reverse_proxy cyberflight-hermes:9119 {
+			header_up X-Forwarded-Prefix /hermes
+		}
+	}
+
+	handle {
+		reverse_proxy cyberflight-agent:8300
+	}
 }

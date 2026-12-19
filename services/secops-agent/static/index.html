@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CyberFlight — SecOps Agent Console</title>
+  <title>CyberFlight Agent — Autonomous SecOps &amp; Voice Console</title>
   <style>
     :root { --bg:#080e18; --card:#0f1826; --border:#1e324a; --text:#e6edf3; --muted:#8fa3b8; --accent:#38bdf8; --red:#f85149; --orange:#d29922; --blue:#388bfd; --green:#3fb950; }
     * { box-sizing: border-box; }
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; min-height:100vh; }
     header { padding:12px 18px; border-bottom:1px solid var(--border); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:var(--card); }
-    header h1 { margin:0; font-size:17px; }
+    header h1 { margin:0; font-size:17px; display:flex; align-items:center; gap:10px; }
     .nav a { color:var(--accent); text-decoration:none; margin-left:14px; font-size:13px; }
-    main { flex:1; display:grid; grid-template-columns:1fr 340px; gap:14px; padding:14px; max-width:1400px; width:100%; margin:0 auto; }
+    main { flex:1; display:grid; grid-template-columns:1fr 350px; gap:14px; padding:14px; max-width:1440px; width:100%; margin:0 auto; }
     @media (max-width: 900px) { main { grid-template-columns:1fr; } }
     .panel { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; display:flex; flex-direction:column; }
     .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; }
@@ -28,8 +28,8 @@
     .chip:hover { border-color:var(--accent); }
     form { display:flex; gap:8px; margin-top:8px; }
     input[type=text] { flex:1; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px; }
-    button { background:var(--accent); color:#0d1117; border:none; border-radius:8px; padding:10px 14px; font-weight:600; cursor:pointer; }
-    button.mic { background:#21262d; color:var(--text); border:1px solid var(--border); }
+    button { background:var(--accent); color:#080e18; border:none; border-radius:8px; padding:10px 14px; font-weight:600; cursor:pointer; }
+    button.mic { background:#132238; color:var(--text); border:1px solid var(--border); }
     button.mic.listening { background:var(--red); color:white; }
     .risk-item { border-bottom:1px solid var(--border); padding:8px 0; font-size:12.5px; }
     .badge { display:inline-block; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:600; margin-right:4px; }
@@ -41,13 +41,14 @@
 </head>
 <body>
   <header>
-    <h1 style="display:flex;align-items:center;gap:10px;">
-      <svg width="26" height="26" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 3L28 9.5V22.5L16 29L4 22.5V9.5L16 3Z" stroke="#38bdf8" stroke-width="2"/><path d="M9 19L16 9L23 19L16 16.5L9 19Z" fill="#38bdf8" fill-opacity="0.85"/></svg>
-      <span><span style="color:#38bdf8;">CYBERFLIGHT</span> · SecOps Agent Console</span>
+    <h1>
+      <svg width="26" height="26" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 2L29 9V23L16 30L3 23V9L16 2Z" fill="#0c2138" stroke="#38bdf8" stroke-width="1.8"/><path d="M8.5 20L16 8.5L23.5 20L16 17L8.5 20Z" fill="#38bdf8"/></svg>
+      <span><span style="color:#38bdf8;">CYBERFLIGHT AGENT</span> · Voice &amp; SecOps Console</span>
     </h1>
     <div class="nav">
+      <a id="lnk-hermes" href="/hermes/" target="_blank">Hermes Runtime</a>
       <a id="lnk-cmd" href="#" target="_blank">Command Center</a>
-      <a id="lnk-grafana" href="#" target="_blank">Living Risk Register</a>
+      <a id="lnk-grafana" href="#" target="_blank">Risk Register</a>
       <a id="lnk-pve" href="#" target="_blank">Proxmox</a>
       <a id="lnk-graylog" href="#" target="_blank">Graylog</a>
       <a id="lnk-iris" href="#" target="_blank">DFIR-IRIS</a>
@@ -62,7 +63,7 @@
         <div class="kpi"><div class="num" id="k-iris" style="color:var(--green)">-</div><div class="lbl">IRIS Cases</div></div>
       </div>
       <div id="messages">
-        <div class="msg bot">Ready. Ask by text or tap the mic button to speak against the live Living Risk Register, Graylog, DFIR-IRIS, and policy RAG.<div class="meta">100% local · Guardrailed via secops-mcp</div></div>
+        <div class="msg bot">CyberFlight Agent online. Ask by text or tap the mic button to query the Living Risk Register, CyberFlight RAGD policies, Graylog, DFIR-IRIS, and fleet telemetry.<div class="meta">100% local · Guardrailed via cyberflight-mcp · Dual local LLM routing</div></div>
       </div>
       <div class="chips">
         <button class="chip" onclick="sendPrompt('What is our highest unaccepted risk right now?')">Highest unaccepted risk?</button>
@@ -71,15 +72,18 @@
         <button class="chip" onclick="sendPrompt('Show fleet telemetry health')">Fleet health</button>
       </div>
       <form onsubmit="return onSubmit(event)">
-        <button type="button" class="mic" id="micBtn" onclick="toggleMic()" title="Push-to-talk (HTTPS required on mobile)">🎤</button>
-        <input type="text" id="input" placeholder="Ask about risks, controls, incidents, or fleet health..." />
+        <button type="button" class="mic" id="micBtn" onclick="toggleMic()" title="Push-to-talk (HTTPS)">🎤</button>
+        <input type="text" id="input" placeholder="Ask CyberFlight Agent about risks, controls, incidents, or fleet health..." />
         <button type="submit">Send</button>
       </form>
     </section>
     <aside class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <strong>Live Risks</strong>
-        <span id="llm-pill" class="badge accepted">triage: …</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong>CyberFlight Live Posture</strong>
+        <span id="llm-pill" class="badge accepted">llm: …</span>
+      </div>
+      <div style="margin-bottom:10px;font-size:11.5px;color:var(--muted);">
+        <span id="ragd-pill" class="badge Low">RAGD: …</span>
       </div>
       <div id="riskList"></div>
       <div style="margin-top:12px;"><strong>Target Fleet</strong><div id="fleetList" style="margin-top:6px;"></div></div>
@@ -159,11 +163,17 @@ async function refreshOverview() {
     document.getElementById('k-acc').textContent = d.summary.accepted_risks ?? 0;
     document.getElementById('k-iris').textContent = d.summary.open_iris_cases ?? 0;
     document.getElementById('llm-pill').textContent = 'llm: ' + (d.triage.last_llm_status || 'init');
-    document.getElementById('lnk-cmd').href = d.links.command_center || d.links.grafana.replace('living-risk-register','cyberflight-command-center');
+    if (d.ragd && d.ragd.status === 'ok') {
+      document.getElementById('ragd-pill').textContent = `RAGD: ${d.ragd.embedding_mode} · ${d.ragd.chunks} chunks`;
+    } else {
+      document.getElementById('ragd-pill').textContent = 'RAGD: degraded';
+    }
+    document.getElementById('lnk-cmd').href = d.links.command_center;
     document.getElementById('lnk-grafana').href = d.links.grafana;
     document.getElementById('lnk-pve').href = d.links.proxmox || '#';
     document.getElementById('lnk-graylog').href = d.links.graylog;
     document.getElementById('lnk-iris').href = d.links.iris;
+    document.getElementById('lnk-hermes').href = d.links.hermes_dashboard || '/hermes/';
     document.getElementById('riskList').innerHTML = d.risks.map(x =>
       `<div class="risk-item">
         <span class="badge ${x.severity}">${x.severity} ${x.residual_score}</span>

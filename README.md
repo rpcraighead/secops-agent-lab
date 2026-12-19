@@ -6,9 +6,9 @@ A **100% local, CyberFlight-branded autonomous SecOps & SysOps command center** 
 - **Graylog 6.1 + OpenSearch 2.17:** Centralized Linux (`rsyslog`) and Windows (`Sysmon` + GELF) log ingestion.
 - **Proxmox VE Cluster & Storage Monitoring:** Read-only **`PVEAuditor`** API token scraped by `prometheus-pve-exporter` across nodes, VMs, and storage pools.
 - **DFIR-IRIS (`v2.4.29`):** Open-source SOC case management, alerts, and IOC tracking.
-- **Dedicated `secops-ragd` (Qdrant):** Indexes as-built asset inventories, risk-acceptance records (`RA-*`), and runbooks (`RB-*`).
-- **Guardrailed `secops-mcp` Gateway:** Read-only telemetry queries, policy-checked risk-register writes, DFIR-IRIS case creation, prompt-injection sanitization, and immutable `agent_audit_log`.
-- **Autonomous `secops-agent` + HTTPS Voice Console (`:8444`):** Backed by a local OpenAI-compatible LLM (`Qwen4:35b` on Strata / vLLM / Ollama) with deterministic policy-engine fallback.
+- **CyberFlight RAGD (Qdrant + `bge-m3`):** Hybrid semantic + keyword policy/runbook RAG (auto-falls back to local hash vectors if the embedding host is offline).
+- **Guardrailed `cyberflight-mcp` Gateway:** Read-only telemetry queries, policy-checked risk-register writes, DFIR-IRIS case creation, prompt-injection sanitization, and immutable `agent_audit_log`.
+- **CyberFlight Agent (`cyberflight-agent` + `cyberflight-hermes`):** Autonomous triage + mobile HTTPS Voice Console (`:8444`) alongside a dedicated headless Hermes Agent runtime (`:8444/hermes/`), routed to local `qwen4:35b` on Strata → local `qwen3:4b` on Ollama → deterministic policy fallback.
 
 > **Sanitization notice:** Committed files use RFC 5737 placeholders (`192.0.2.x`). Real lab IPs, credentials, and API tokens stay strictly in gitignored `0600` `.env` and `prometheus/*.local.json`.
 
@@ -54,11 +54,12 @@ make deploy-iris
 | Grafana (CyberFlight Home) | `http://<host>:3000` | Landing page + SecOps & SysOps dashboards |
 | Graylog | `http://<host>:9000` | Log search, Syslog (`5140`), Beats (`5044`), GELF (`12201`) |
 | DFIR-IRIS | `https://<host>:8443` | SOC alert & case management |
-| CyberFlight Voice Console (HTTPS) | `https://<host>:8444` | Mobile push-to-talk voice & chat UI |
+| CyberFlight Agent Voice Console (HTTPS) | `https://<host>:8444` | Mobile push-to-talk voice & chat UI |
+| CyberFlight Agent Hermes Runtime (HTTPS) | `https://<host>:8444/hermes/` | Dedicated headless Hermes dashboard & skill runtime |
 | Prometheus | `http://<host>:9090` | Cluster, storage, core host & fleet metrics |
-| `secops-mcp` | `http://<host>:8100` | Guardrailed MCP/REST tool server |
-| `secops-ragd` | `http://<host>:8200` | Qdrant-backed policy & runbook search |
-| `secops-agent` | `http://<host>:8300` | Autonomous triage loop & OpenAI-compatible `/v1` API |
+| `cyberflight-mcp` | `http://<host>:8100` | Guardrailed MCP/REST tool server |
+| **CyberFlight RAGD** | `http://<host>:8200` | Qdrant + `bge-m3` policy & runbook hybrid search |
+| `cyberflight-agent` | `http://<host>:8300` | Autonomous triage loop & OpenAI-compatible `/v1` API |
 
 ## Documentation
 

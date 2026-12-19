@@ -1,0 +1,42 @@
+# CyberFlight Agent (Hermes Runtime) — rendered by entrypoint.sh
+model:
+  provider: custom
+  default: __LLM_MODEL__
+  base_url: __LLM_BASE_URL__
+
+fallback_providers:
+  - provider: custom
+    model: __LLM_FALLBACK_MODEL__
+    base_url: __LLM_FALLBACK_BASE_URL__
+
+custom_providers:
+  - name: strata-local
+    base_url: __LLM_BASE_URL__
+    models:
+      __LLM_MODEL__:
+        context_length: 65536
+  - name: ollama-local
+    base_url: __LLM_FALLBACK_BASE_URL__
+    models:
+      __LLM_FALLBACK_MODEL__:
+        context_length: 32768
+
+approvals:
+  mode: manual
+  timeout: 300
+  cron_mode: deny
+  single_query_mode: deny
+  unattended_mode: deny
+  denial_breaker_threshold: 3
+
+dashboard:
+  public_url: __HERMES_PUBLIC_URL__
+  trusted_proxies:
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
+    - "10.0.0.0/8"
+    - "127.0.0.1/32"
+  basic_auth:
+    username: "__HERMES_WEB_USER__"
+    password_hash: "__HERMES_WEB_PASSWORD_HASH__"
+    session_ttl_seconds: 43200

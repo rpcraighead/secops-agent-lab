@@ -23,10 +23,11 @@ flowchart TB
         PVEExp["pve-exporter (:9221)"]
         NodeExp["node-exporter (:9100)"]
         PG["PostgreSQL 16 (Living Risk Register + Audit Log)"]
-        Qdrant["Qdrant + secops-ragd (:8200)"]
-        MCP["secops-mcp (:8100) — Guardrails & Allowlist"]
-        Agent["secops-agent (:8300) — Triage + /v1 API"]
-        Caddy["Caddy HTTPS (:8444) — Internal TLS"]
+        Qdrant["Qdrant + CyberFlight RAGD (:8200, bge-m3)"]
+        MCP["cyberflight-mcp (:8100) — Guardrails & Allowlist"]
+        Agent["CyberFlight Agent (:8300) — Triage + Voice + /v1"]
+        Hermes["CyberFlight Agent — Hermes Runtime (:9119 / :8642)"]
+        Caddy["Caddy HTTPS (:8444) — / & /hermes/"]
     end
 
     subgraph Infra["Proxmox VE Cluster & Target Fleet"]
@@ -34,12 +35,16 @@ flowchart TB
         Targets["Targets: CentOS 7 (EOL) · Rocky 9 (Tomcat) · Ubuntu 22 (PHP 7.4) · Win10 (Sysmon)"]
     end
 
-    LLM["Local GPU Host — Strata (Qwen4:35b /v1)"]
+    LLM["Local GPU Host — Strata (qwen4:35b) / Ollama (qwen3:4b + bge-m3)"]
 
     Op -->|"View dashboards / launch consoles"| Grafana
     Op -->|"HTTPS Voice / Chat"| Caddy --> Agent
+    Op -->|"HTTPS /hermes/"| Caddy --> Hermes
+    Hermes --> MCP
     Agent --> MCP
-    Agent -.->|"Optional /v1"| LLM
+    Agent -.->|"Dual local /v1"| LLM
+    Hermes -.->|"Dual local /v1"| LLM
+    Qdrant -.->|"bge-m3 embeddings"| LLM
     MCP -->|"RO sanitized query"| Graylog
     MCP -->|"Policy search"| Qdrant
     MCP -->|"Risk upsert + audit"| PG
@@ -61,8 +66,8 @@ flowchart TB
 | Metrics | Prometheus 3.1 + `pve-exporter` + `node_exporter` | Proxmox nodes/VMs/storage pools + core host + target fleet | ~300 MiB |
 | Living Risk Register | PostgreSQL 16 | Relational risk DB, history snapshots, alerts, `agent_audit_log` | ~150 MiB |
 | SOC Ticketing | DFIR-IRIS `v2.4.29` (`:8443`) | Cases, alerts, IOCs, and asset links via REST API | ~1.5–2.0 GiB |
-| Policy RAG | `secops-ragd` (`:8200`) + Qdrant | As-built docs, risk acceptances, and response runbooks | ~250 MiB |
-| Agent Boundary | `secops-mcp` (`:8100`) + `secops-agent` (`:8300`) + Caddy (`:8444`) | Guardrailed tool gateway, triage loop, HTTPS voice console | ~300 MiB |
+| Policy RAG | **CyberFlight RAGD** (`:8200`) + Qdrant | `bge-m3` dense + keyword hybrid search (auto-fallback hash) over `RA-*` / `RB-*` docs | ~250 MiB |
+| Agent Runtime | **CyberFlight Agent** (`cyberflight-hermes` + `cyberflight-agent` + `cyberflight-mcp` + Caddy `:8444`) | Headless Hermes runtime (`/hermes/`), autonomous triage, voice console (`/`), guardrailed MCP gateway | ~500 MiB |
 | Hypervisor Monitoring | Proxmox VE `metrics@pve!grafana` | Read-only `PVEAuditor` token for nodes, VMs, and storage pools | N/A |
 
 ## Sanitization & Secrets Model

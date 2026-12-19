@@ -174,24 +174,30 @@ services:
   secops-ragd:
     build:
       context: ./services/secops-ragd
-    container_name: secops-ragd
+    container_name: cyberflight-ragd
     restart: unless-stopped
     depends_on:
       - secops-qdrant
     environment:
       - QDRANT_URL=http://secops-qdrant:6333
+      - RAG_COLLECTION=cyberflight_policies
       - POLICIES_DIR=/policies
+      - EMBED_BASE_URL=${EMBED_BASE_URL:-}
+      - EMBED_MODEL=${EMBED_MODEL:-bge-m3:latest}
     ports:
       - "8200:8200/tcp"
     volumes:
       - ./policies:/policies:ro
     networks:
-      - secops
+      secops:
+        aliases:
+          - secops-ragd
+          - cyberflight-ragd
 
   secops-mcp:
     build:
       context: ./services/secops-mcp
-    container_name: secops-mcp
+    container_name: cyberflight-mcp
     restart: unless-stopped
     depends_on:
       postgres-risk:
@@ -209,26 +215,32 @@ services:
       - GRAYLOG_ROOT_USERNAME=${GRAYLOG_ROOT_USERNAME:-admin}
       - GRAYLOG_ROOT_PASSWORD=${GRAYLOG_ROOT_PASSWORD}
       - PROMETHEUS_URL=http://prometheus:9090
-      - RAGD_URL=http://secops-ragd:8200
+      - RAGD_URL=http://cyberflight-ragd:8200
       - IRIS_URL=${IRIS_URL}
       - IRIS_API_KEY=${IRIS_API_KEY:-}
       - IRIS_VERIFY_SSL=${IRIS_VERIFY_SSL:-false}
     ports:
       - "8100:8100/tcp"
     networks:
-      - secops
+      secops:
+        aliases:
+          - secops-mcp
+          - cyberflight-mcp
 
   secops-agent:
     build:
       context: ./services/secops-agent
-    container_name: secops-agent
+    container_name: cyberflight-agent
     restart: unless-stopped
     depends_on:
       - secops-mcp
     environment:
-      - MCP_URL=http://secops-mcp:8100
+      - MCP_URL=http://cyberflight-mcp:8100
+      - RAGD_URL=http://cyberflight-ragd:8200
       - LLM_BASE_URL=${LLM_BASE_URL}
       - LLM_MODEL=${LLM_MODEL:-qwen4:35b}
+      - LLM_FALLBACK_BASE_URL=${LLM_FALLBACK_BASE_URL:-}
+      - LLM_FALLBACK_MODEL=${LLM_FALLBACK_MODEL:-qwen3:4b}
       - LLM_API_KEY=${LLM_API_KEY:-local-no-key}
       - LLM_TIMEOUT_SECONDS=${LLM_TIMEOUT_SECONDS:-35}
       - TRIAGE_INTERVAL_SECONDS=${TRIAGE_INTERVAL_SECONDS:-20}
@@ -237,10 +249,46 @@ services:
       - GRAYLOG_EXTERNAL_URI=${GRAYLOG_EXTERNAL_URI}
       - IRIS_URL=${IRIS_URL}
       - PVE_URL=${PVE_URL}
+      - HERMES_PUBLIC_URL=${HERMES_PUBLIC_URL:-https://192.0.2.10:8444/hermes}
     ports:
       - "8300:8300/tcp"
     networks:
-      - secops
+      secops:
+        aliases:
+          - secops-agent
+          - cyberflight-agent
+
+  cyberflight-hermes:
+    build:
+      context: ./services/cyberflight-hermes
+    container_name: cyberflight-hermes
+    user: "1001:1001"
+    restart: unless-stopped
+    depends_on:
+      - secops-mcp
+      - secops-ragd
+    environment:
+      - HOME=/home/cyberflight
+      - HERMES_HOME=/home/cyberflight/.hermes
+      - LLM_BASE_URL=${LLM_BASE_URL}
+      - LLM_MODEL=${LLM_MODEL:-qwen4:35b}
+      - LLM_FALLBACK_BASE_URL=${LLM_FALLBACK_BASE_URL:-}
+      - LLM_FALLBACK_MODEL=${LLM_FALLBACK_MODEL:-qwen3:4b}
+      - LLM_API_KEY=${LLM_API_KEY:-local-no-key}
+      - HERMES_PUBLIC_URL=${HERMES_PUBLIC_URL:-https://192.0.2.10:8444/hermes}
+      - HERMES_WEB_USER=${HERMES_WEB_USER:-admin}
+      - HERMES_WEB_PASSWORD=${HERMES_WEB_PASSWORD:-}
+      - HERMES_DASHBOARD_SESSION_TOKEN=${HERMES_DASHBOARD_SESSION_TOKEN:-}
+    volumes:
+      - cyberflight_hermes_data:/home/cyberflight/.hermes
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      secops:
+        aliases:
+          - cyberflight-hermes
 
   caddy:
     image: caddy:2.9-alpine
@@ -248,6 +296,7 @@ services:
     restart: unless-stopped
     depends_on:
       - secops-agent
+      - cyberflight-hermes
     ports:
       - "8444:8444/tcp"
     volumes:
@@ -265,6 +314,7 @@ volumes:
   prometheus_data:
   grafana_data:
   qdrant_data:
+  cyberflight_hermes_data:
   caddy_data:
   caddy_config:
 
