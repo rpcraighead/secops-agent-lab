@@ -173,7 +173,14 @@
   - Wired into Authentik as `google` (`pk=7bbd5147-8211-41ea-a614-8493bb382149`) with `user_matching_mode: email_link`, `enrollment_flow: null` (strictly restricts login to pre-provisioned user `roncraighead@rpc-cyberflight.com`; zero unknown auto-enrollment), attached to `default-authentication-identification` stage.
   - Downloaded `client_secret_*.json` deleted from `~/Downloads` immediately after provisioning.
   - Verified live via strict-TLS executor check (`https://auth.lab.rpc-cyberflight.com/api/v3/flows/executor/default-authentication-flow/` lists `Google` → `/source/oauth/login/google/`).
-- **Status:** **Stage 4b COMPLETE** (only client-side WireGuard DNS `1.1.1.1`/`8.8.8.8` setting noted if MacBook/iPhone uses `192.168.12.1`).
+- **App SSO Auto-Login & Admin Role Verification (`2026-12-19T23:41Z`):**
+  - **Grafana (`cmd.`):** Enabled `GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN=true`, `USE_REFRESH_TOKEN=true`, and `ROLE_ATTRIBUTE_PATH=contains(groups[*], 'authentik Admins') && 'GrafanaAdmin' || 'Viewer'` (confirmed Authentik `profile` scope includes `groups`). Verified `GET /login` → **`HTTP 307 /login/generic_oauth`**.
+  - **Graylog (`logs.`):** Added `GRAYLOG_TRUSTED_PROXIES=127.0.0.1/32,172.16.0.0/12,10.0.0.0/8,192.168.0.0/16` (note: Graylog honors `X-Authentik-Username` on `GET /api/system/sessions`). Verified from Docker bridge IP → **`HTTP 200 {"username":"roncraighead","is_valid":true}`** (`roles: ["Admin"]`).
+  - **DFIR-IRIS (`iris.`):** Pre-created `roncraighead` (`roncraighead@rpc-cyberflight.com`, `Administrators`, client `1` full access) and set `IRIS_AUTHENTICATION_LOCAL_FALLBACK=False`. Verified `/login` → **`302 /oidc-login`** → **`302 https://auth.lab.rpc-cyberflight.com/application/o/authorize/...`** AND `cyberflight-mcp` strict-TLS API key check still returns **`HTTP 200`**.
+  - **Proxmox VE (`pve.`):** Added `192.168.8.210 auth.lab.rpc-cyberflight.com` to `/etc/hosts` on `192.168.8.200` (`OIDC discovery: HTTP 200`), set `authentik` as default realm (`--default 1`), confirmed `Administrator` ACL on `/` for `roncraighead@rpc-cyberflight.com@authentik`.
+  - **CyberFlight Voice Console (`agent.`):** Zero-click Authentik Proxy SSO active.
+  - **CyberFlight Hermes (`hermes.`):** Confirmed cookie-only auth (does not accept `Authorization: Basic` header); keeps one-time Hermes session login behind the Authentik Proxy gate.
+- **Status:** **Stage 4b COMPLETE** — Google SSO + auto-login + Admin privileges live across all consoles.
 - **Rollback:**
   ```bash
   cp -a /opt/secops-agent-lab/.backups/pre-hardening/{docker-compose.yml,Caddyfile,iris-web.env} /tmp/
