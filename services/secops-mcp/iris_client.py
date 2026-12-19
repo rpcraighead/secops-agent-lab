@@ -1,0 +1,79 @@
+"""DFIR-IRIS v2 REST API client with graceful degradation when API key is unset."""
+import os
+from typing import Dict, Any, Optional
+
+import httpx
+
+
+class IrisClient:
+    def __init__(self) -> None:
+        self.base_url = os.environ.get("IRIS_URL", "").rstrip("/")
+        self.api_key = os.environ.get("IRIS_API_KEY", "").strip()
+        self.verify_ssl = os.environ.get("IRIS_VERIFY_SSL", "false").lower() == "true"
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.base_url and self.api_key)
+
+    def _headers(self) -> Dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+
+    def list_cases(self) -> Dict[str, Any]:
+        if not self.configured:
+            return {"status": "skipped", "reason": "IRIS_API_KEY not configured", "cases": []}
+        try:
+            with httpx.Client(verify=self.verify_ssl, timeout=10) as client:
+                r = client.get(f"{self.base_url}/manage/cases/list", headers=self._headers())
+                r.raise_for_status()
+                return r.json()
+        except Exception as e:
+            return {"status": "error", "error": str(e), "cases": []}
+
+    def create_case(
+        self,
+        title: str,
+        description: str,
+        soc_id: str,
+        severity: str = "High",
+        asset_hostname: str = "",
+        policy_ref: str = "",
+    ) -> Dict[str, Any]:
+        if not self.configured:
+            return {
+                "status": "skipped",
+                "case_id": "",
+                "case_url": "",
+                "message": "IRIS_API_KEY not configured yet",
+            }
+        # Map severity to default IRIS alert severity labels in case description
+        payload = {
+            "case_name": title[:180],
+            "case_description": (
+                f"**Severity:** {severity}\n"
+                f"**Asset:** `{asset_hostname}`\n"
+                f"**Policy Ref:** `{policy_ref}`\n\n"
+                f"{description}"
+            ),
+            "case_customer": 1,
+            "case_soc_id": soc_id[:64],
+            "classification_id": 1,
+        }
+        try:
+            with httpx.Client(verify=self.verify_ssl, timeout=15) as client:
+                r = client.post(
+                    f"{self.base_url}/manage/cases/add",
+                    headers=self._headers(),
+                    json=payload,
+                )
+                r.raise_for_status()
+                body = r.json()
+                data = body.get("data") or {}
+                cid = str(data.get("case_id", ""))
+                case_url = f"{self.base_url}/case?cid={cid}" if cid else ""
+                return {"status": "created", "case_id": cid, "case_url": case_url, "raw": body}
+        except Exception as e:
+            return {"status": "error", "case_id": "", "case_url": "", "error": str(e)}

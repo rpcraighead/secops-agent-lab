@@ -1,0 +1,240 @@
+services:
+  mongodb:
+    image: mongo:6.0.18
+    container_name: secops-mongodb
+    restart: unless-stopped
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - secops
+
+  opensearch:
+    image: opensearchproject/opensearch:2.17.0
+    container_name: secops-opensearch
+    restart: unless-stopped
+    environment:
+      - OPENSEARCH_JAVA_OPTS=${OPENSEARCH_JAVA_OPTS:--Xms1g -Xmx1g}
+      - bootstrap.memory_lock=true
+      - discovery.type=single-node
+      - action.auto_create_index=false
+      - plugins.security.disabled=true
+      - plugins.security.ssl.http.enabled=false
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_INITIAL_ADMIN_PASSWORD}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health | grep -qE 'green|yellow'"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 25s
+    networks:
+      - secops
+
+  graylog:
+    image: graylog/graylog:6.1
+    container_name: secops-graylog
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_started
+      opensearch:
+        condition: service_healthy
+    environment:
+      - GRAYLOG_PASSWORD_SECRET=${GRAYLOG_PASSWORD_SECRET}
+      - GRAYLOG_ROOT_USERNAME=${GRAYLOG_ROOT_USERNAME:-admin}
+      - GRAYLOG_ROOT_PASSWORD_SHA2=${GRAYLOG_ROOT_PASSWORD_SHA2}
+      - GRAYLOG_HTTP_BIND_ADDRESS=0.0.0.0:9000
+      - GRAYLOG_HTTP_EXTERNAL_URI=${GRAYLOG_EXTERNAL_URI}
+      - GRAYLOG_MONGODB_URI=mongodb://mongodb:27017/graylog
+      - GRAYLOG_ELASTICSEARCH_HOSTS=http://opensearch:9200
+      - GRAYLOG_SERVER_JAVA_OPTS=${GRAYLOG_SERVER_JAVA_OPTS:--Xms1g -Xmx1g}
+    ports:
+      - "9000:9000/tcp"
+      - "5044:5044/tcp"
+      - "5140:5140/udp"
+      - "5140:5140/tcp"
+      - "12201:12201/udp"
+      - "12201:12201/tcp"
+    volumes:
+      - graylog_data:/usr/share/graylog/data
+    networks:
+      - secops
+
+  postgres-risk:
+    image: postgres:16-alpine
+    container_name: secops-postgres-risk
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=${RISK_DB_NAME:-risk_register}
+      - POSTGRES_USER=${RISK_DB_USER:-secops}
+      - POSTGRES_PASSWORD=${RISK_DB_PASSWORD}
+    volumes:
+      - postgres_risk_data:/var/lib/postgresql/data
+      - ./postgres/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./postgres/02_seed_baseline.sql:/docker-entrypoint-initdb.d/02_seed_baseline.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${RISK_DB_USER:-secops} -d ${RISK_DB_NAME:-risk_register}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - secops
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: secops-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    ports:
+      - "9090:9090/tcp"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/targets.local.json:/etc/prometheus/targets.json:ro
+      - prometheus_data:/prometheus
+    networks:
+      - secops
+
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    container_name: secops-grafana
+    restart: unless-stopped
+    depends_on:
+      postgres-risk:
+        condition: service_healthy
+      prometheus:
+        condition: service_started
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=${GRAFANA_URL}
+      - RISK_DB_NAME=${RISK_DB_NAME:-risk_register}
+      - RISK_DB_USER=${RISK_DB_USER:-secops}
+      - RISK_DB_PASSWORD=${RISK_DB_PASSWORD}
+    ports:
+      - "3000:3000/tcp"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - secops
+
+  secops-qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: secops-qdrant
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - secops
+
+  secops-ragd:
+    build:
+      context: ./services/secops-ragd
+    container_name: secops-ragd
+    restart: unless-stopped
+    depends_on:
+      - secops-qdrant
+    environment:
+      - QDRANT_URL=http://secops-qdrant:6333
+      - POLICIES_DIR=/policies
+    ports:
+      - "8200:8200/tcp"
+    volumes:
+      - ./policies:/policies:ro
+    networks:
+      - secops
+
+  secops-mcp:
+    build:
+      context: ./services/secops-mcp
+    container_name: secops-mcp
+    restart: unless-stopped
+    depends_on:
+      postgres-risk:
+        condition: service_healthy
+      secops-ragd:
+        condition: service_started
+    environment:
+      - RISK_DB_HOST=postgres-risk
+      - RISK_DB_PORT=5432
+      - RISK_DB_NAME=${RISK_DB_NAME:-risk_register}
+      - RISK_DB_USER=${RISK_DB_USER:-secops}
+      - RISK_DB_PASSWORD=${RISK_DB_PASSWORD}
+      - GRAYLOG_INTERNAL_URL=http://graylog:9000
+      - GRAYLOG_EXTERNAL_URI=${GRAYLOG_EXTERNAL_URI}
+      - GRAYLOG_ROOT_USERNAME=${GRAYLOG_ROOT_USERNAME:-admin}
+      - GRAYLOG_ROOT_PASSWORD=${GRAYLOG_ROOT_PASSWORD}
+      - PROMETHEUS_URL=http://prometheus:9090
+      - RAGD_URL=http://secops-ragd:8200
+      - IRIS_URL=${IRIS_URL}
+      - IRIS_API_KEY=${IRIS_API_KEY:-}
+      - IRIS_VERIFY_SSL=${IRIS_VERIFY_SSL:-false}
+    ports:
+      - "8100:8100/tcp"
+    networks:
+      - secops
+
+  secops-agent:
+    build:
+      context: ./services/secops-agent
+    container_name: secops-agent
+    restart: unless-stopped
+    depends_on:
+      - secops-mcp
+    environment:
+      - MCP_URL=http://secops-mcp:8100
+      - LLM_BASE_URL=${LLM_BASE_URL}
+      - LLM_MODEL=${LLM_MODEL:-qwen4:35b}
+      - LLM_API_KEY=${LLM_API_KEY:-local-no-key}
+      - LLM_TIMEOUT_SECONDS=${LLM_TIMEOUT_SECONDS:-35}
+      - TRIAGE_INTERVAL_SECONDS=${TRIAGE_INTERVAL_SECONDS:-20}
+      - TRIAGE_LOOKBACK_SECONDS=${TRIAGE_LOOKBACK_SECONDS:-120}
+      - GRAFANA_URL=${GRAFANA_URL}
+      - GRAYLOG_EXTERNAL_URI=${GRAYLOG_EXTERNAL_URI}
+      - IRIS_URL=${IRIS_URL}
+    ports:
+      - "8300:8300/tcp"
+    networks:
+      - secops
+
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: secops-caddy
+    restart: unless-stopped
+    depends_on:
+      - secops-agent
+    ports:
+      - "8444:8444/tcp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - secops
+
+volumes:
+  mongodb_data:
+  opensearch_data:
+  graylog_data:
+  postgres_risk_data:
+  prometheus_data:
+  grafana_data:
+  qdrant_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  secops:
+    driver: bridge

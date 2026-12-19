@@ -1,0 +1,18 @@
+[
+  {
+    "targets": ["192.0.2.11:9100"],
+    "labels": { "hostname": "lab-legacy-centos7", "os": "centos7", "posture": "eol-unaccepted" }
+  },
+  {
+    "targets": ["192.0.2.12:9100"],
+    "labels": { "hostname": "lab-app-rocky9", "os": "rocky9", "posture": "accepted-controls" }
+  },
+  {
+    "targets": ["192.0.2.13:9100"],
+    "labels": { "hostname": "lab-db-ubuntu22", "os": "ubuntu22", "posture": "accepted-expiring" }
+  },
+  {
+    "targets": ["192.0.2.14:9182"],
+    "labels": { "hostname": "lab-legacy-win10", "os": "win10", "posture": "eol-unaccepted" }
+  }
+]

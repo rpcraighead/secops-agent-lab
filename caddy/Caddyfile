@@ -1,0 +1,10 @@
+{
+	default_sni secops-console.local
+}
+
+https://:8444 {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy secops-agent:8300
+}

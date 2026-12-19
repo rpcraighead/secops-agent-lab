@@ -1,0 +1,48 @@
+assets:
+  - hostname: lab-legacy-centos7
+    os: "CentOS Linux 7 (Core)"
+    lifecycle: eol
+    role: "Legacy utility host"
+    criticality: high
+    owner: "Platform Ops"
+    risk_posture: "unaccepted_eol"
+    telemetry:
+      - rsyslog -> graylog:5140
+      - node_exporter -> prometheus:9100
+
+  - hostname: lab-app-rocky9
+    os: "Rocky Linux 9.9"
+    lifecycle: supported
+    role: "Customer-locked Java 8 / Tomcat app"
+    criticality: high
+    owner: "App Engineering"
+    risk_posture: "accepted_with_compensating_controls"
+    policy_refs:
+      - RA-2026-001
+    telemetry:
+      - rsyslog (incl. legacy-tomcat) -> graylog:5140
+      - node_exporter -> prometheus:9100
+
+  - hostname: lab-db-ubuntu22
+    os: "Ubuntu 22.04.5 LTS"
+    lifecycle: supported
+    role: "Partner adapter / legacy PHP 7.4 runtime"
+    criticality: medium
+    owner: "Integration Team"
+    risk_posture: "accepted_expiring_soon"
+    policy_refs:
+      - RA-2026-002
+    telemetry:
+      - rsyslog (incl. legacy-partner-php) -> graylog:5140
+      - node_exporter -> prometheus:9100
+
+  - hostname: lab-legacy-win10
+    os: "Windows 10 Enterprise LTSC Eval (19044)"
+    lifecycle: eol
+    role: "Legacy Windows endpoint"
+    criticality: high
+    owner: "Endpoint Engineering"
+    risk_posture: "unaccepted_eol"
+    telemetry:
+      - Sysmon + WinEvent GELF -> graylog:12201
+      - windows_exporter -> prometheus:9182

@@ -1,0 +1,23 @@
+# Secrets and local environment overrides
+.env
+.env.local
+secrets/
+*.key
+*.pem
+*.crt
+*.p12
+
+# Local inventory / runtime state
+prometheus/targets.local.json
+data/
+iris-web/
+*.log
+*.tmp
+
+# Python / OS / IDE
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.vscode/
+.idea/

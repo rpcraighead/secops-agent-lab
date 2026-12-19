@@ -1,0 +1,232 @@
+{
+  "uid": "living-risk-register",
+  "title": "Living Risk Register",
+  "tags": ["secops", "risk-register", "autonomous-agent"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-7d", "to": "now" },
+  "editable": true,
+  "templating": {
+    "list": [
+      {
+        "name": "asset",
+        "label": "Asset",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+        "query": "SELECT hostname FROM assets ORDER BY hostname;",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": ["$__all"] },
+        "refresh": 1
+      },
+      {
+        "name": "status",
+        "label": "Status",
+        "type": "custom",
+        "query": "unaccepted,accepted,mitigating,escalated,closed",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": ["$__all"] }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Open Critical",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT open_critical AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Open High",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT open_high AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Unaccepted / Escalated",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT unaccepted_or_escalated AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 4 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Accepted (Controls Active)",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT accepted_risks AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Expiring <30d",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT expiring_acceptances_30d AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Open DFIR-IRIS Cases",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT open_iris_cases AS value FROM v_risk_summary;" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "purple", "value": 1 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Living Risk Register (Click IRIS Case / Graylog Links to Drill Down)",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT risk_id, asset_hostname, severity, status, inherent_score, residual_score, policy_ref, title, compensating_controls, acceptance_expiry, iris_case_id, iris_case_url, graylog_query_url, evidence_summary, updated_at FROM risks WHERE asset_hostname IN (${asset:singlequote}) AND status IN (${status:singlequote}) ORDER BY residual_score DESC, risk_id ASC;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "severity" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } },
+              {
+                "id": "mappings",
+                "value": [
+                  { "type": "value", "options": { "Critical": { "color": "red", "text": "Critical" }, "High": { "color": "orange", "text": "High" }, "Medium": { "color": "yellow", "text": "Medium" }, "Low": { "color": "green", "text": "Low" } } }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "status" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } },
+              {
+                "id": "mappings",
+                "value": [
+                  { "type": "value", "options": { "escalated": { "color": "red", "text": "ESCALATED" }, "unaccepted": { "color": "orange", "text": "unaccepted" }, "accepted": { "color": "blue", "text": "accepted" }, "mitigating": { "color": "yellow", "text": "mitigating" }, "closed": { "color": "green", "text": "closed" } } }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "iris_case_url" },
+            "properties": [{ "id": "links", "value": [{ "title": "Open DFIR-IRIS Case", "url": "${__value.raw}", "targetBlank": true }] }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "graylog_query_url" },
+            "properties": [{ "id": "links", "value": [{ "title": "Open Graylog Search", "url": "${__value.raw}", "targetBlank": true }] }]
+          },
+          { "matcher": { "id": "byName", "options": "title" }, "properties": [{ "id": "custom.width", "value": 280 }] },
+          { "matcher": { "id": "byName", "options": "evidence_summary" }, "properties": [{ "id": "custom.width", "value": 280 }] }
+        ]
+      },
+      "options": { "showHeader": true, "sortBy": [{ "displayName": "residual_score", "desc": true }] }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Average Inherent vs. Residual Risk Score Over Time",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('hour', recorded_at) AS time, AVG(inherent_score) AS \"Avg Inherent\", AVG(residual_score) AS \"Avg Residual\" FROM risk_history WHERE $__timeFilter(recorded_at) GROUP BY 1 ORDER BY 1;"
+        }
+      ],
+      "fieldConfig": { "defaults": { "min": 0, "max": 25, "custom": { "lineWidth": 2, "fillOpacity": 15 } }, "overrides": [] }
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Open Risks by Asset & Residual Score",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT asset_hostname, MAX(residual_score) AS \"Peak Residual\", MAX(inherent_score) AS \"Peak Inherent\" FROM risks WHERE status <> 'closed' GROUP BY asset_hostname ORDER BY \"Peak Residual\" DESC;"
+        }
+      ],
+      "fieldConfig": { "defaults": { "min": 0, "max": 25 }, "overrides": [] },
+      "options": { "orientation": "horizontal", "showValue": "always" }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Risk Acceptance Expiry Tracker (Compensating Controls Governance)",
+      "gridPos": { "h": 6, "w": 10, "x": 0, "y": 22 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT risk_id, asset_hostname, policy_ref, acceptance_owner, acceptance_expiry, days_remaining, residual_score FROM v_expiring_acceptances;"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Recent Autonomous Agent Guardrail Audit Trail",
+      "gridPos": { "h": 6, "w": 14, "x": 10, "y": 22 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT created_at, caller, tool_name, guardrail_decision, guardrail_flag, args_summary, result_summary FROM agent_audit_log ORDER BY created_at DESC LIMIT 20;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "guardrail_decision" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } },
+              {
+                "id": "mappings",
+                "value": [
+                  { "type": "value", "options": { "allowed": { "color": "green", "text": "allowed" }, "sanitized": { "color": "yellow", "text": "sanitized" }, "blocked": { "color": "red", "text": "blocked" } } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
