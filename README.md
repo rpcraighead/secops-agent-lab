@@ -94,6 +94,7 @@ make deploy-iris
 - [`docs/risk-methodology.md`](docs/risk-methodology.md) — 5×5 scoring, inherent vs. residual risk, and compensating controls
 - [`docs/guardrails.md`](docs/guardrails.md) — Prompt-injection sanitization, allowlists, and audit trail
 - [`docs/demo-playbook.md`](docs/demo-playbook.md) — End-to-end live demo script & trigger commands
+- [`docs/roadmap.md`](docs/roadmap.md) — Planned CVE ingestion, recurring infra reviews, and scheduled vulnerability scanning workflow
 
 ## License
 
