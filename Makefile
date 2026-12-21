@@ -1,4 +1,4 @@
-.PHONY: help up down restart logs ps bootstrap-graylog deploy-iris reindex cve-sweep infra-review reset-demo verify
+.PHONY: help up down restart logs ps bootstrap-graylog deploy-iris reindex cve-sweep infra-review telemetry-check vuln-scan monthly-digest inventory-sync evaluate-cves sla-check test-email reset-demo verify
 
 help:
 	@echo "secops-agent-lab targets:"
@@ -10,8 +10,15 @@ help:
 	@echo "  make bootstrap-graylog Create Graylog Syslog/Beats/GELF inputs"
 	@echo "  make deploy-iris       Deploy DFIR-IRIS v2.4.29 on port 8443"
 	@echo "  make reindex           Reindex policies/runbooks in CyberFlight RAGD"
-	@echo "  make cve-sweep         Run CISA KEV + OSV.dev CVE correlation sweep"
+	@echo "  make cve-sweep         Run CISA KEV + OSV.dev + vendor CVE sweep & NVD enrichment"
 	@echo "  make infra-review      Run scoped non-destructive target posture review"
+	@echo "  make telemetry-check   Run daily Graylog + Prometheus telemetry freshness check"
+	@echo "  make vuln-scan         Run weekly non-destructive Nuclei + safe probe scan"
+	@echo "  make monthly-digest    Generate & store monthly risk posture & audit digest"
+	@echo "  make inventory-sync    Pull process & software-version snapshots from targets"
+	@echo "  make evaluate-cves     Evaluate High/Critical CVEs & open DFIR-IRIS tickets"
+	@echo "  make sla-check         Check ticket SLA compliance & sync IRIS states"
+	@echo "  make test-email        Send a test email alert via configured SMTP"
 	@echo "  make reset-demo        Reset Living Risk Register back to baseline"
 	@echo "  make verify            Run quick health checks across services"
 
@@ -44,6 +51,27 @@ cve-sweep:
 
 infra-review:
 	curl -fsS -X POST http://127.0.0.1:8300/api/workflows/infra-review | jq .
+
+telemetry-check:
+	curl -fsS -X POST http://127.0.0.1:8300/api/workflows/telemetry-check | jq .
+
+vuln-scan:
+	curl -fsS -X POST http://127.0.0.1:8300/api/workflows/vuln-scan | jq .
+
+monthly-digest:
+	curl -fsS -X POST http://127.0.0.1:8300/api/workflows/monthly-digest | jq .
+
+inventory-sync:
+	curl -fsS -X POST http://127.0.0.1:8300/api/workflows/inventory-sync | jq .
+
+evaluate-cves:
+	curl -fsS -X POST http://127.0.0.1:8300/api/workflows/evaluate-cves | jq .
+
+sla-check:
+	curl -fsS -X POST http://127.0.0.1:8300/api/workflows/sla-check | jq .
+
+test-email:
+	curl -fsS -X POST http://127.0.0.1:8300/api/workflows/test-email | jq .
 
 reset-demo:
 	bash demo/reset_demo_state.sh

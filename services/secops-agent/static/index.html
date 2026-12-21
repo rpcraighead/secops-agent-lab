@@ -69,6 +69,7 @@
         <button class="chip" onclick="sendPrompt('What is our highest unaccepted risk right now?')">Highest unaccepted risk?</button>
         <button class="chip" onclick="sendPrompt('Why is legacy Tomcat on Rocky 9 not marked Critical?')">Why isn't Rocky 9 Tomcat Critical?</button>
         <button class="chip" onclick="sendPrompt('Which risk acceptances are expiring soon?')">Expiring acceptances?</button>
+        <button class="chip" onclick="sendPrompt('Show monthly posture & audit digest')">Monthly digest</button>
         <button class="chip" onclick="sendPrompt('Show fleet telemetry health')">Fleet health</button>
       </div>
       <form onsubmit="return onSubmit(event)">
@@ -89,6 +90,7 @@
       <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
         <button type="button" class="chip" onclick="triggerWorkflow('cve-sweep', this)">Run CVE/KEV Sweep</button>
         <button type="button" class="chip" onclick="triggerWorkflow('infra-review', this)">Run Infra Review</button>
+        <a class="chip" style="text-decoration:none;" href="/api/digests/latest/markdown" target="_blank">Download Monthly Digest</a>
       </div>
       <div id="riskList"></div>
       <div style="margin-top:12px;"><strong>Target Fleet</strong><div id="fleetList" style="margin-top:6px;"></div></div>

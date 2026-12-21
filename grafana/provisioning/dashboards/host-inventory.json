@@ -1,0 +1,136 @@
+{
+  "uid": "host-inventory",
+  "title": "CyberFlight SecOps — Host Processes & Software Inventory",
+  "tags": ["cyberflight", "secops", "inventory", "processes", "packages", "cve"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "editable": true,
+  "links": [
+    { "title": "Command Center", "type": "link", "url": "/d/cyberflight-command-center", "icon": "dashboard", "targetBlank": false },
+    { "title": "Risk Register", "type": "link", "url": "/d/living-risk-register", "icon": "bolt", "targetBlank": false },
+    { "title": "SecOps Ops", "type": "link", "url": "/d/secops-operations", "icon": "doc", "targetBlank": false },
+    { "title": "Host Inventory", "type": "link", "url": "/d/host-inventory", "icon": "apps", "targetBlank": false },
+    { "title": "Proxmox & Storage", "type": "link", "url": "/d/sysops-proxmox-storage", "icon": "cloud", "targetBlank": false },
+    { "title": "Fleet Telemetry", "type": "link", "url": "/d/fleet-telemetry", "icon": "info", "targetBlank": false },
+    { "title": "Graylog", "type": "link", "url": "http://192.0.2.10:9000", "icon": "external link", "targetBlank": true },
+    { "title": "DFIR-IRIS", "type": "link", "url": "https://192.0.2.10:8443", "icon": "external link", "targetBlank": true },
+    { "title": "Proxmox VE", "type": "link", "url": "https://192.0.2.200:8006", "icon": "external link", "targetBlank": true },
+    { "title": "Voice Console", "type": "link", "url": "https://192.0.2.10:8444", "icon": "external link", "targetBlank": true }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "type": "query",
+        "label": "Host",
+        "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+        "query": "SELECT hostname FROM assets ORDER BY hostname;",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": "All",
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Running Processes",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT COUNT(*) AS value FROM host_processes WHERE ('$host' = 'All' OR asset_hostname = '$host');" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Listening Services",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT COUNT(*) AS value FROM host_processes WHERE listen_ports <> '' AND ('$host' = 'All' OR asset_hostname = '$host');" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "purple" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Installed Packages Tracked",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT COUNT(*) AS value FROM host_packages WHERE ('$host' = 'All' OR asset_hostname = '$host');" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "green" } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 4, "type": "stat", "title": "Packages With Matched CVEs",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT COUNT(*) AS value FROM host_packages WHERE matched_cves > 0 AND ('$host' = 'All' OR asset_hostname = '$host');" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 1 }, { "color": "red", "value": 5 }] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 5, "type": "table", "title": "Listening Services & Owning Package Versions",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT asset_hostname, listen_ports, process_name, username, pid, package_name, package_version, rss_mb, cmdline, collected_at FROM host_processes WHERE listen_ports <> '' AND ('$host' = 'All' OR asset_hostname = '$host') ORDER BY asset_hostname, listen_ports;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "cmdline" }, "properties": [{ "id": "custom.width", "value": 340 }] }
+        ]
+      }
+    },
+    {
+      "id": 6, "type": "table", "title": "Vulnerable & Active Software Versions",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 12 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT asset_hostname, package_name, version, ecosystem, is_running, matched_cves, highest_severity, collected_at FROM host_packages WHERE (matched_cves > 0 OR is_running = TRUE) AND ('$host' = 'All' OR asset_hostname = '$host') ORDER BY matched_cves DESC, is_running DESC, package_name ASC LIMIT 200;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "highest_severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "Critical": { "color": "red", "text": "Critical" }, "High": { "color": "orange", "text": "High" }, "Medium": { "color": "yellow", "text": "Medium" }, "Low": { "color": "blue", "text": "Low" } } }] }] },
+          { "matcher": { "id": "byName", "options": "is_running" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "true": { "color": "green", "text": "running" }, "false": { "color": "semi-dark-blue", "text": "installed" } } }] }] }
+        ]
+      }
+    },
+    {
+      "id": 7, "type": "table", "title": "All Running Processes",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 21 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT asset_hostname, pid, username, process_name, cpu_pct, mem_pct, rss_mb, listen_ports, package_name, package_version, cmdline FROM host_processes WHERE ('$host' = 'All' OR asset_hostname = '$host') ORDER BY asset_hostname, rss_mb DESC LIMIT 400;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "cmdline" }, "properties": [{ "id": "custom.width", "value": 360 }] }
+        ]
+      }
+    },
+    {
+      "id": 8, "type": "table", "title": "Full Installed Package Inventory (Searchable)",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 30 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT asset_hostname, package_name, version, arch, ecosystem, is_running, matched_cves, highest_severity, collected_at FROM host_packages WHERE ('$host' = 'All' OR asset_hostname = '$host') ORDER BY matched_cves DESC, package_name ASC LIMIT 2000;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "highest_severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "Critical": { "color": "red", "text": "Critical" }, "High": { "color": "orange", "text": "High" }, "Medium": { "color": "yellow", "text": "Medium" }, "Low": { "color": "blue", "text": "Low" } } }] }] }
+        ]
+      }
+    },
+    {
+      "id": 9, "type": "table", "title": "Matched CVEs & Advisories by Host (cve_findings)",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 40 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT asset_hostname, cve_id, source_feed, component, severity, cvss_score, in_cisa_kev, risk_posture, policy_ref, summary, advisory_url, updated_at FROM cve_findings WHERE ('$host' = 'All' OR asset_hostname = '$host') ORDER BY in_cisa_kev DESC, cvss_score DESC NULLS LAST, updated_at DESC LIMIT 100;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "Critical": { "color": "red", "text": "Critical" }, "High": { "color": "orange", "text": "High" }, "Medium": { "color": "yellow", "text": "Medium" }, "Low": { "color": "green", "text": "Low" } } }] }] },
+          { "matcher": { "id": "byName", "options": "in_cisa_kev" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "true": { "color": "red", "text": "KEV" }, "false": { "color": "green", "text": "no" } } }] }] },
+          { "matcher": { "id": "byName", "options": "advisory_url" }, "properties": [{ "id": "links", "value": [{ "title": "Open Advisory", "url": "${__value.raw}", "targetBlank": true }] }] },
+          { "matcher": { "id": "byName", "options": "summary" }, "properties": [{ "id": "custom.width", "value": 340 }] }
+        ]
+      }
+    }
+  ]
+}

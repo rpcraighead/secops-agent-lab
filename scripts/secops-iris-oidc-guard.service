@@ -1,0 +1,14 @@
+[Unit]
+Description=CyberFlight DFIR-IRIS post-boot OIDC readiness guard
+After=docker.service secops-docker-firewall.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=240
+ExecStart=/usr/local/sbin/secops-iris-oidc-guard.sh
+
+[Install]
+WantedBy=multi-user.target

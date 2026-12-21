@@ -1,0 +1,38 @@
+[
+  {
+    "hostname": "lab-legacy-centos7",
+    "ip": "192.0.2.11",
+    "environment": "lab-target",
+    "criticality": "high",
+    "role": "Legacy utility host",
+    "policy_ref": "",
+    "scan_enabled": true
+  },
+  {
+    "hostname": "lab-app-rocky9",
+    "ip": "192.0.2.12",
+    "environment": "lab-target",
+    "criticality": "high",
+    "role": "Customer-locked Java 8 / Tomcat app",
+    "policy_ref": "RA-2026-001",
+    "scan_enabled": true
+  },
+  {
+    "hostname": "lab-db-ubuntu22",
+    "ip": "192.0.2.13",
+    "environment": "lab-target",
+    "criticality": "medium",
+    "role": "Partner API / legacy PHP 7.4 stack",
+    "policy_ref": "RA-2026-002",
+    "scan_enabled": true
+  },
+  {
+    "hostname": "pve-node-01",
+    "ip": "192.0.2.200",
+    "environment": "hypervisor",
+    "criticality": "critical",
+    "role": "Proxmox VE Primary Node",
+    "policy_ref": "",
+    "scan_enabled": false
+  }
+]

@@ -12,6 +12,7 @@
     { "title": "Command Center", "type": "link", "url": "/d/cyberflight-command-center", "icon": "dashboard", "targetBlank": false },
     { "title": "Risk Register", "type": "link", "url": "/d/living-risk-register", "icon": "bolt", "targetBlank": false },
     { "title": "SecOps Ops", "type": "link", "url": "/d/secops-operations", "icon": "doc", "targetBlank": false },
+    { "title": "Host Inventory", "type": "link", "url": "/d/host-inventory", "icon": "apps", "targetBlank": false },
     { "title": "Proxmox & Storage", "type": "link", "url": "/d/sysops-proxmox-storage", "icon": "cloud", "targetBlank": false },
     { "title": "Fleet Telemetry", "type": "link", "url": "/d/fleet-telemetry", "icon": "info", "targetBlank": false },
     { "title": "Graylog", "type": "link", "url": "http://192.0.2.10:9000", "icon": "external link", "targetBlank": true },
@@ -91,10 +92,10 @@
       }
     },
     {
-      "id": 10, "type": "table", "title": "Authoritative CVE & CISA KEV Correlation (cve_findings)",
+      "id": 10, "type": "table", "title": "Authoritative CVE, KEV & Vendor Advisory Correlation (cve_findings)",
       "gridPos": { "h": 9, "w": 24, "x": 0, "y": 36 },
       "datasource": { "type": "postgres", "uid": "risk-register-pg" },
-      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT cve_id, source_feed, asset_hostname, component, severity, in_cisa_kev, risk_posture, policy_ref, summary, advisory_url, updated_at FROM cve_findings ORDER BY in_cisa_kev DESC, updated_at DESC LIMIT 50;" }],
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT cve_id, source_feed, asset_hostname, component, severity, cvss_score, in_cisa_kev, risk_posture, policy_ref, summary, advisory_url, updated_at FROM cve_findings ORDER BY in_cisa_kev DESC, cvss_score DESC NULLS LAST, updated_at DESC LIMIT 60;" }],
       "fieldConfig": {
         "defaults": { "custom": { "align": "left", "filterable": true } },
         "overrides": [
@@ -116,6 +117,75 @@
         "overrides": [
           { "matcher": { "id": "byName", "options": "status" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "ok": { "color": "green", "text": "ok" }, "warning": { "color": "yellow", "text": "warning" }, "error": { "color": "red", "text": "error" } } }] }] },
           { "matcher": { "id": "byName", "options": "summary" }, "properties": [{ "id": "custom.width", "value": 420 }] }
+        ]
+      }
+    },
+    {
+      "id": 12, "type": "table", "title": "Daily Telemetry Freshness (telemetry_health)",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 52 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT asset_hostname, prometheus_status, graylog_msg_count_24h, last_log_timestamp, status, notes, checked_at FROM telemetry_health ORDER BY asset_hostname ASC;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "status" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "healthy": { "color": "green", "text": "healthy" }, "silent_shipper": { "color": "red", "text": "SILENT" }, "host_down": { "color": "orange", "text": "host_down" }, "degraded": { "color": "yellow", "text": "degraded" } } }] }] },
+          { "matcher": { "id": "byName", "options": "prometheus_status" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "UP": { "color": "green", "text": "UP" }, "DOWN": { "color": "red", "text": "DOWN" } } }] }] },
+          { "matcher": { "id": "byName", "options": "notes" }, "properties": [{ "id": "custom.width", "value": 360 }] }
+        ]
+      }
+    },
+    {
+      "id": 13, "type": "table", "title": "Non-Destructive Vulnerability Scan Findings (vuln_scan_findings)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 58 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT asset_hostname, scanner, template_id, target_endpoint, severity, risk_posture, policy_ref, title, evidence, updated_at FROM vuln_scan_findings ORDER BY CASE severity WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 WHEN 'Low' THEN 4 ELSE 5 END, updated_at DESC LIMIT 50;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "Critical": { "color": "red", "text": "Critical" }, "High": { "color": "orange", "text": "High" }, "Medium": { "color": "yellow", "text": "Medium" }, "Low": { "color": "blue", "text": "Low" }, "Info": { "color": "green", "text": "Info" } } }] }] },
+          { "matcher": { "id": "byName", "options": "risk_posture" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "unaccepted": { "color": "orange", "text": "unaccepted" }, "accepted_compensated": { "color": "blue", "text": "accepted (RA)" }, "escalated": { "color": "red", "text": "ESCALATED" }, "informational": { "color": "green", "text": "info" } } }] }] },
+          { "matcher": { "id": "byName", "options": "evidence" }, "properties": [{ "id": "custom.width", "value": 340 }] }
+        ]
+      }
+    },
+    {
+      "id": 14, "type": "table", "title": "Monthly Risk Posture & Guardrail Audit Digests (digest_reports)",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 66 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT period_label, generated_at, open_risks, open_critical, open_high, accepted_risks, avg_inherent_score, avg_residual_score, iris_open_cases, iris_closed_cases, total_cves, kev_matches, vuln_findings_count, audit_total_calls, audit_sanitized_calls, audit_blocked_calls, executive_summary FROM digest_reports ORDER BY generated_at DESC LIMIT 12;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "executive_summary" }, "properties": [{ "id": "custom.width", "value": 420 }] }
+        ]
+      }
+    },
+    {
+      "id": 15, "type": "table", "title": "SecOps CVE Remediation Tickets & SLA Tracker (cve_tickets)",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 73 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT cve_id, effective_severity, cvss_score, epss_score, in_cisa_kev, sla_status, iris_state, iris_case_url, impacted_hosts, running_exposure, listening_exposure, policy_refs, triage_due_at, remediate_due_at, evaluation_summary FROM cve_tickets ORDER BY CASE effective_severity WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 ELSE 4 END, in_cisa_kev DESC, cvss_score DESC NULLS LAST, cve_id ASC LIMIT 100;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left", "filterable": true } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "effective_severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "Critical": { "color": "red", "text": "Critical" }, "High": { "color": "orange", "text": "High" }, "Medium": { "color": "yellow", "text": "Medium" }, "Low": { "color": "green", "text": "Low" } } }] }] },
+          { "matcher": { "id": "byName", "options": "sla_status" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "on_track": { "color": "green", "text": "on_track" }, "at_risk": { "color": "yellow", "text": "AT RISK" }, "triage_breached": { "color": "red", "text": "TRIAGE BREACHED" }, "remediate_breached": { "color": "dark-red", "text": "REM. BREACHED" }, "closed": { "color": "blue", "text": "closed" } } }] }] },
+          { "matcher": { "id": "byName", "options": "in_cisa_kev" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "true": { "color": "red", "text": "KEV" }, "false": { "color": "green", "text": "no" } } }] }] },
+          { "matcher": { "id": "byName", "options": "iris_case_url" }, "properties": [{ "id": "links", "value": [{ "title": "Open IRIS Ticket", "url": "${__value.raw}", "targetBlank": true }] }] },
+          { "matcher": { "id": "byName", "options": "evaluation_summary" }, "properties": [{ "id": "custom.width", "value": 340 }] }
+        ]
+      }
+    },
+    {
+      "id": 16, "type": "table", "title": "Email Alert Notification Log (alert_notifications)",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 83 },
+      "datasource": { "type": "postgres", "uid": "risk-register-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "rawSql": "SELECT created_at, recipient, severity, category, status, related_cve_id, iris_case_id, subject, detail FROM alert_notifications ORDER BY created_at DESC LIMIT 50;" }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "status" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "mappings", "value": [{ "type": "value", "options": { "sent": { "color": "green", "text": "sent" }, "queued_no_smtp_creds": { "color": "yellow", "text": "queued (no SMTP creds)" }, "failed": { "color": "red", "text": "failed" }, "skipped": { "color": "blue", "text": "skipped" } } }] }] },
+          { "matcher": { "id": "byName", "options": "subject" }, "properties": [{ "id": "custom.width", "value": 360 }] }
         ]
       }
     }

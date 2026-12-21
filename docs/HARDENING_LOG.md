@@ -186,3 +186,30 @@
   cp -a /opt/secops-agent-lab/.backups/pre-hardening/{docker-compose.yml,Caddyfile,iris-web.env} /tmp/
   # Restore compose/Caddyfile and remove /opt/secops-agent-lab/iris-web/docker-compose.override.yml
   ```
+
+---
+
+## Stage 5 — Reboot Resilience, Full Roadmap Automations, Fleet Inventory & CVE SLA Ticketing
+
+- **Timestamp:** `2026-12-21`
+- **Note:** This stage omits raw credentials, personal email addresses, and newly added internal IPs per repo sanitization rules.
+- **5a. Reboot Resilience & DNS Fix:**
+  - Enabled Proxmox `onboot: 1` on `secops-core` and lab target VMs so the stack recovers automatically after hypervisor restarts.
+  - Updated `secops-core` cloud-init/netplan upstream resolvers to public recursive DNS (`1.1.1.1`, `8.8.8.8`) to bypass internal AD DNS returning authoritative `NXDOMAIN` for `*.lab.rpc-cyberflight.com`.
+  - Deployed `scripts/secops-iris-oidc-guard.sh` + `scripts/secops-iris-oidc-guard.service` to `/usr/local/sbin/` and `/etc/systemd/system/`. Live `qm reboot` verified hands-free recovery: guard caught boot-time HTTP `500` on DFIR-IRIS `/oidc-login` (before Authentik finished initializing) and automatically restarted `iriswebapp_app` to HTTP `302`.
+- **5b. Full Roadmap Automations (`postgres/05_automations_schema.sql`, `scanner.py`, `workflows.py`, `cyberflight-hermes`):**
+  - Expanded multi-feed CVE sweep (`CISA KEV`, `OSV.dev`, `Red Hat`, `Ubuntu USN`, `MSRC`) with **NVD CVE 2.0 CVSS** enrichment (`every 6h`).
+  - Added daily Graylog vs. Prometheus telemetry freshness (`telemetry_health`, `every 24h`).
+  - Added weekly non-destructive **Nuclei (`v3.3.10`)** scan with 4 curated read-only templates + RFC 1918 allowlisted Python probes (`vuln_scan_findings`, `every 7d`).
+  - Added monthly deterministic executive risk posture & guardrail audit digest (`digest_reports`, downloadable via `/api/digests/latest/markdown`, `every 30d`).
+  - Seeded 3 native Hermes cron jobs (`daily-secops-briefing`, `weekly-vuln-posture-review`, `monthly-exec-digest-review`); `hermes cron doctor` verified clean.
+- **5c. Pull-Based Fleet Process & Software-Version Inventory (`postgres/06_host_inventory_schema.sql`, `targets/linux/`, `grafana/provisioning/dashboards/host-inventory.json`):**
+  - Deployed `cyberflight-inventory.py` (`:9101/snapshot.json`, restricted strictly via `INVENTORY_ALLOW_FROM` + `ufw`/`nftables` `guard.nft`) across **10 live Linux hosts**: `bighost`, `pve2`, `pve3`, `ms-01`, `secops-core`, `cainfra02`, `fye01`, `lab-legacy-centos7`, `lab-app-rocky9`, and `lab-db-ubuntu22`.
+  - Consolidated duplicate `node_exporter` units on hosts already running guarded `lab-*-node-exporter.service`, allowing only monitoring/control-plane scrape hosts in `guard.nft`.
+  - Live snapshot totals verified: **745 running processes**, **8,010 installed packages**, 10/10 Prometheus `UP` and Graylog healthy.
+- **5d. Contextual CVE Evaluation, DFIR-IRIS Ticketing/SLAs & SMTP Email Alerting (`postgres/07_ticketing_sla_schema.sql`, `cve_evaluator.py`, `notifier.py`, `iris_client.py`):**
+  - Implemented **FIRST.org EPSS** enrichment, active `RA-*` risk-acceptance awareness, and deduplicated **DFIR-IRIS** case creation (`classification_id=31`, `vulnerable:vulnerable-service`) with **3 structured SLA tasks per ticket** and standard SecOps SLAs (`Critical 24h/72h`, `High 3d/14d`, `Medium 7d/30d`, `Low 14d/90d`).
+  - Backfilled **45 High/Critical CVEs** (`6` Critical, `39` High, `15` CISA KEV) → **135 SLA tasks** (`on_track`); re-run confirmed zero duplicates.
+  - Added Grafana `secops-operations` Panels **15–16** (*CVE Remediation Tickets & SLA Tracker* and *Email Alert Notification Log*).
+  - Staged SMTP environment variables in gitignored `.env` (`mode 0600`, `SMTP_USER`/`SMTP_PASS` blank until relay credentials are provisioned); backfill digest logged gracefully as `queued_no_smtp_creds` in `alert_notifications`.
+- **Status:** **Stage 5 COMPLETE** — 23 containers healthy, 10 live hosts instrumented, 45 High/Critical DFIR-IRIS tickets with 135 SLA tasks active.

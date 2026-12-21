@@ -1,0 +1,26 @@
+id: http-legacy-server-banner
+
+info:
+  name: Legacy or Exposed HTTP Server Banner
+  author: cyberflight-lab
+  severity: medium
+  description: Detects legacy or verbose Server/X-Powered-By HTTP response headers.
+  tags: banner,legacy,safe,cyberflight
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+    matchers-condition: or
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - "(?i)server:.*(apache-coyote|tomcat/[0-8]\\.|basehttp|python/3\\.[0-9]\\.)"
+          - "(?i)x-powered-by:.*(php/7\\.|php/5\\.|servlet)"
+    extractors:
+      - type: regex
+        part: header
+        name: server_banner
+        regex:
+          - "(?im)^(?:server|x-powered-by):\\s*[^\\r\\n]+"

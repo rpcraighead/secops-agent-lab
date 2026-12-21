@@ -1,0 +1,22 @@
+id: ssh-legacy-openssh
+
+info:
+  name: Legacy OpenSSH Banner Detection
+  author: cyberflight-lab
+  severity: high
+  description: Read-only TCP banner check identifying EOL OpenSSH 7.x or older SSH daemons.
+  tags: ssh,eol,legacy,safe,cyberflight
+
+tcp:
+  - host:
+      - "{{Hostname}}"
+    read-size: 256
+    matchers:
+      - type: regex
+        regex:
+          - "(?i)^SSH-2\\.0-OpenSSH_(?:[1-7]\\.)"
+    extractors:
+      - type: regex
+        name: ssh_banner
+        regex:
+          - "SSH-[^\\r\\n]+"

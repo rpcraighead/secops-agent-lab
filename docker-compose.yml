@@ -128,6 +128,9 @@ services:
       - ./postgres/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./postgres/02_seed_baseline.sql:/docker-entrypoint-initdb.d/02_seed_baseline.sql:ro
       - ./postgres/03_workflows_schema.sql:/docker-entrypoint-initdb.d/03_workflows_schema.sql:ro
+      - ./postgres/05_automations_schema.sql:/docker-entrypoint-initdb.d/05_automations_schema.sql:ro
+      - ./postgres/06_host_inventory_schema.sql:/docker-entrypoint-initdb.d/06_host_inventory_schema.sql:ro
+      - ./postgres/07_ticketing_sla_schema.sql:/docker-entrypoint-initdb.d/07_ticketing_sla_schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${RISK_DB_USER:-secops} -d ${RISK_DB_NAME:-risk_register}"]
       interval: 10s
@@ -363,7 +366,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     cpus: 1.0
-    pids_limit: 64
+    pids_limit: 128
     cap_drop:
       - ALL
     security_opt:
@@ -374,6 +377,7 @@ services:
       - MCP_URL=http://cyberflight-mcp:8100
       - MCP_API_TOKEN=${MCP_API_TOKEN:-}
       - RAGD_URL=http://cyberflight-ragd:8200
+      - NVD_API_KEY=${NVD_API_KEY:-}
       - LLM_BASE_URL=${LLM_BASE_URL}
       - LLM_MODEL=${LLM_MODEL:-qwen4:35b}
       - LLM_FALLBACK_BASE_URL=${LLM_FALLBACK_BASE_URL:-}
@@ -391,8 +395,19 @@ services:
       - TARGET_ROCKY9_IP=${TARGET_ROCKY9_IP:-}
       - TARGET_UBUNTU22_IP=${TARGET_UBUNTU22_IP:-}
       - TARGET_WIN10_IP=${TARGET_WIN10_IP:-}
+      - ALERT_EMAIL_TO=${ALERT_EMAIL_TO:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_STARTTLS=${SMTP_STARTTLS:-true}
+      - SMTP_USE_SSL=${SMTP_USE_SSL:-false}
+      - SMTP_ALLOW_UNAUTH=${SMTP_ALLOW_UNAUTH:-false}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
     ports:
       - "127.0.0.1:8300:8300/tcp"
+    volumes:
+      - ./prometheus/inventory-hosts.local.json:/app/inventory-hosts.json:ro
     networks:
       frontend:
         aliases:

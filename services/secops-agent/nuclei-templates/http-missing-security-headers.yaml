@@ -1,0 +1,27 @@
+id: http-missing-security-headers
+
+info:
+  name: Missing HTTP Security Headers
+  author: cyberflight-lab
+  severity: info
+  description: Passive check verifying presence of baseline HTTP hardening headers on lab web services.
+  tags: headers,exposure,safe,cyberflight
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: missing-x-content-type-options
+        dsl:
+          - "status_code >= 200 && status_code < 500 && !contains(tolower(all_headers), 'x-content-type-options:')"
+      - type: dsl
+        name: missing-x-frame-options
+        dsl:
+          - "status_code >= 200 && status_code < 500 && !contains(tolower(all_headers), 'x-frame-options:')"
+      - type: dsl
+        name: missing-csp
+        dsl:
+          - "status_code >= 200 && status_code < 500 && !contains(tolower(all_headers), 'content-security-policy:')"

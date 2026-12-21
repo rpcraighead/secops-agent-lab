@@ -32,8 +32,18 @@ GRANT SELECT, INSERT, UPDATE ON TABLE
   risk_history,
   alerts,
   cve_findings,
-  scheduled_jobs
+  scheduled_jobs,
+  vuln_scan_findings,
+  telemetry_health,
+  digest_reports,
+  cve_tickets
 TO mcp_writer;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  host_processes,
+  host_packages
+TO mcp_writer;
+GRANT SELECT, INSERT ON TABLE alert_notifications TO mcp_writer;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE alert_notifications FROM mcp_writer, PUBLIC;
 GRANT SELECT ON TABLE
   v_risk_summary,
   v_risk_matrix,

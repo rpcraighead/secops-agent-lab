@@ -11,15 +11,25 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from workflows import (
     run_cve_kev_sweep,
     run_expiry_governance_check,
+    run_host_inventory_sync,
     run_infra_posture_review,
+    run_monthly_digest,
+    run_telemetry_freshness_check,
+    run_vuln_scan,
+    set_llm_callback,
     workflow_scheduler_loop,
+)
+from cve_evaluator import (
+    run_cve_evaluation_and_ticketing,
+    run_sla_monitor,
+    send_test_email,
 )
 
 MCP_URL = os.environ.get("MCP_URL", "http://secops-mcp:8100").rstrip("/")
@@ -340,6 +350,7 @@ async def triage_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    set_llm_callback(call_llm)
     task = asyncio.create_task(triage_loop())
     wf_task = asyncio.create_task(workflow_scheduler_loop())
     yield
@@ -354,7 +365,7 @@ if static_dir.exists():
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 
-def build_deterministic_answer(question: str, reg: Dict[str, Any], fleet: Dict[str, Any]) -> str:
+def build_deterministic_answer(question: str, reg: Dict[str, Any], fleet: Dict[str, Any], wf: Optional[Dict[str, Any]] = None, inv: Optional[Dict[str, Any]] = None) -> str:
     q = question.lower()
     risks = reg.get("risks", [])
     summary = reg.get("summary", {})
@@ -384,6 +395,49 @@ def build_deterministic_answer(question: str, reg: Dict[str, Any], fleet: Dict[s
             ]
             return "Upcoming Risk Acceptance expirations:\n" + "\n".join(lines)
 
+    if "ticket" in q or "sla" in q or "breach" in q or "iris" in q:
+        ws = (wf.get("summary") or {}) if wf else {}
+        if ws.get("open_cve_tickets") is not None:
+            return (
+                f"**SecOps CVE Ticketing & SLA Status:**\n"
+                f"- Open CVE Tickets: **{ws.get('open_cve_tickets', 0)}** "
+                f"({ws.get('critical_cve_tickets', 0)} Critical, {ws.get('high_cve_tickets', 0)} High)\n"
+                f"- SLA Compliance: **{ws.get('sla_breached_tickets', 0)} breached**, "
+                f"**{ws.get('sla_at_risk_tickets', 0)} at risk**\n"
+                f"- Email Alerts: **{ws.get('emails_sent_30d', 0)} sent (30d)**, "
+                f"**{ws.get('emails_queued_no_creds', 0)} queued (awaiting SMTP creds)**\n"
+                f"SLAs: Critical 24h/72h · High 3d/14d · Medium 7d/30d · Low 14d/90d."
+            )
+
+    if "digest" in q or "monthly" in q or "audit" in q:
+        wf_digest = wf.get("latest_digest") if wf else None
+        if wf_digest:
+            return (
+                f"**Latest Monthly Posture Digest ({wf_digest.get('period_label')}):**\n"
+                f"{wf_digest.get('executive_summary', '')}\n\n"
+                f"Download full Markdown digest at `/api/digests/latest/markdown`."
+            )
+
+    if "scan" in q or "vuln" in q or "nuclei" in q:
+        vulns = (wf.get("vuln_findings") or [])[:5] if wf else []
+        if vulns:
+            v_lines = [f"- **{v['severity']}** `{v['asset_hostname']}` ({v['template_id']}): {v['title']}" for v in vulns]
+            return "Recent non-destructive vulnerability scan findings:\n" + "\n".join(v_lines)
+
+    if "telemetry" in q or "silent" in q or "graylog" in q:
+        tel = (wf.get("telemetry") or []) if wf else []
+        if tel:
+            t_lines = [f"- `{t['asset_hostname']}`: **{t['status']}** (Prom={t['prometheus_status']}, Graylog 24h={t['graylog_msg_count_24h']})" for t in tel]
+            return "Daily telemetry freshness status:\n" + "\n".join(t_lines)
+
+    if "process" in q or "package" in q or "version" in q or "software" in q or "listening" in q or "port" in q:
+        counts = (inv.get("counts") or []) if inv else []
+        listening = [p for p in ((inv.get("processes") or []) if inv else []) if p.get("listen_ports")][:10]
+        if counts:
+            c_lines = [f"- `{c['hostname']}`: **{c['processes']}** processes ({c['listening']} listening), **{c['packages']}** packages (**{c['vulnerable_packages']}** matched CVEs)" for c in counts]
+            l_lines = [f"- `{p['asset_hostname']}` `{p['process_name']}` ({p['listen_ports']}) — `{p['package_name']} {p['package_version']}`" for p in listening[:8]]
+            return "Live host process & software-version inventory:\n" + "\n".join(c_lines) + ("\n\n**Listening services:**\n" + "\n".join(l_lines) if l_lines else "")
+
     if "health" in q or "fleet" in q or "up" in q or "down" in q or "prometheus" in q:
         t_lines = [f"- `{t['hostname']}` ({t['job']}): **{t['status']}**" for t in fleet.get("targets", [])]
         return "Current fleet telemetry health:\n" + ("\n".join(t_lines) if t_lines else "No targets reported.")
@@ -406,11 +460,25 @@ async def answer_question(question: str) -> Dict[str, Any]:
     reg = await mcp_get("/tools/get_risk_register", {"caller": "cyberflight-console"})
     rag = await mcp_post("/tools/search_policies", {"query": question, "top_k": 3, "caller": "cyberflight-console"})
     fleet = await mcp_get("/tools/get_fleet_health", {"caller": "cyberflight-console"})
+    try:
+        wf = await mcp_get("/tools/get_workflow_summary", {"caller": "cyberflight-console"})
+    except Exception:
+        wf = {}
+    try:
+        inv = await mcp_get("/tools/get_host_inventory", {"listening_only": "true", "vulnerable_only": "true", "limit": 20, "caller": "cyberflight-console"})
+    except Exception:
+        inv = {}
 
     context = (
         f"Risk Summary: {json.dumps(reg.get('summary', {}), default=str)}\n\n"
         f"Risks: {json.dumps(reg.get('risks', []), default=str)[:3500]}\n\n"
-        f"CyberFlight RAGD Policy Snippets:\n" + "\n---\n".join(f"[{h['doc_path']}] {h['text']}" for h in rag.get("results", []))[:2500]
+        f"Workflow Summary: {json.dumps(wf.get('summary', {}), default=str)}\n"
+        f"Telemetry Health: {json.dumps(wf.get('telemetry', []), default=str)}\n"
+        f"Host Inventory Counts: {json.dumps(inv.get('counts', []), default=str)}\n"
+        f"Listening Services: {json.dumps(inv.get('processes', [])[:12], default=str)[:1200]}\n"
+        f"Vulnerable Packages: {json.dumps(inv.get('packages', [])[:12], default=str)[:1000]}\n"
+        f"Latest Digest: {json.dumps(wf.get('latest_digest', {}), default=str)[:600]}\n\n"
+        f"CyberFlight RAGD Policy Snippets:\n" + "\n---\n".join(f"[{h['doc_path']}] {h['text']}" for h in rag.get("results", []))[:2200]
         + f"\n\nFleet Health: {json.dumps(fleet.get('targets', []))}"
     )
 
@@ -420,7 +488,7 @@ async def answer_question(question: str) -> Dict[str, Any]:
                 "role": "system",
                 "content": (
                     "You are CyberFlight Agent, the autonomous SecOps & SysOps analyst. Answer concisely using ONLY "
-                    "the provided Living Risk Register, CyberFlight RAGD policy snippets, and fleet health data. "
+                    "the provided Living Risk Register, CyberFlight RAGD policy snippets, workflow telemetry, and fleet health data. "
                     "Never claim SSH access to targets. Cite risk IDs, policy refs (like RA-2026-001), inherent vs "
                     "residual scores, and DFIR-IRIS case IDs."
                 ),
@@ -432,7 +500,7 @@ async def answer_question(question: str) -> Dict[str, Any]:
     if llm_answer:
         return {"answer": llm_answer, "engine": engine}
     return {
-        "answer": build_deterministic_answer(question, reg, fleet),
+        "answer": build_deterministic_answer(question, reg, fleet, wf, inv),
         "engine": engine,
     }
 
@@ -522,6 +590,74 @@ async def api_wf_infra_review():
 @app.post("/api/workflows/expiry-check")
 async def api_wf_expiry_check():
     return await run_expiry_governance_check()
+
+
+@app.post("/api/workflows/telemetry-check")
+async def api_wf_telemetry_check():
+    return await run_telemetry_freshness_check()
+
+
+@app.post("/api/workflows/vuln-scan")
+async def api_wf_vuln_scan():
+    return await run_vuln_scan()
+
+
+@app.post("/api/workflows/monthly-digest")
+async def api_wf_monthly_digest():
+    return await run_monthly_digest()
+
+
+@app.post("/api/workflows/inventory-sync")
+async def api_wf_inventory_sync():
+    return await run_host_inventory_sync()
+
+
+@app.post("/api/workflows/evaluate-cves")
+async def api_wf_evaluate_cves(backfill: bool = False):
+    return await run_cve_evaluation_and_ticketing(backfill_mode=backfill)
+
+
+@app.post("/api/workflows/sla-check")
+async def api_wf_sla_check():
+    return await run_sla_monitor()
+
+
+@app.post("/api/workflows/test-email")
+async def api_wf_test_email():
+    return await send_test_email()
+
+
+@app.get("/api/tickets/cve")
+async def api_get_cve_tickets():
+    return await mcp_get("/tools/get_cve_tickets", {"limit": 200, "caller": "cyberflight-console"})
+
+
+@app.get("/api/alerts/notifications")
+async def api_get_alert_notifications():
+    return await mcp_get("/tools/get_alert_notifications", {"limit": 50, "caller": "cyberflight-console"})
+
+
+@app.get("/api/digests/latest")
+async def api_digests_latest():
+    res = await mcp_get("/tools/get_digest_reports", {"limit": 1, "caller": "cyberflight-console"})
+    reports = res.get("reports") or []
+    return reports[0] if reports else {"status": "empty"}
+
+
+@app.get("/api/digests/latest/markdown")
+async def api_digests_latest_markdown():
+    res = await mcp_get("/tools/get_digest_reports", {"limit": 1, "caller": "cyberflight-console"})
+    reports = res.get("reports") or []
+    if not reports:
+        return PlainTextResponse("No monthly digest report generated yet.\n", status_code=404, media_type="text/markdown")
+    rep = reports[0]
+    period = rep.get("period_label") or "latest"
+    md = rep.get("report_markdown") or ""
+    return PlainTextResponse(
+        md,
+        media_type="text/markdown",
+        headers={"Content-Disposition": f'attachment; filename="cyberflight-digest-{period}.md"'},
+    )
 
 
 @app.get("/api/workflows/status")

@@ -41,6 +41,10 @@ class IrisClient:
         severity: str = "High",
         asset_hostname: str = "",
         policy_ref: str = "",
+        classification_id: int = 14,
+        case_tags: str = "",
+        state_id: int = 3,
+        raw_description: bool = False,
     ) -> Dict[str, Any]:
         if not self.configured:
             return {
@@ -49,19 +53,26 @@ class IrisClient:
                 "case_url": "",
                 "message": "IRIS_API_KEY not configured yet",
             }
-        # Map severity to default IRIS alert severity labels in case description
-        payload = {
-            "case_name": title[:180],
-            "case_description": (
+        case_desc = (
+            description
+            if raw_description
+            else (
                 f"**Severity:** {severity}\n"
                 f"**Asset:** `{asset_hostname}`\n"
                 f"**Policy Ref:** `{policy_ref}`\n\n"
                 f"{description}"
-            ),
+            )
+        )
+        payload: Dict[str, Any] = {
+            "case_name": title[:180],
+            "case_description": case_desc,
             "case_customer": 1,
             "case_soc_id": soc_id[:64],
-            "classification_id": 1,
+            "classification_id": int(classification_id),
+            "state_id": int(state_id),
         }
+        if case_tags:
+            payload["case_tags"] = case_tags[:160]
         try:
             with httpx.Client(verify=self.verify_ssl, timeout=15) as client:
                 r = client.post(
@@ -77,3 +88,34 @@ class IrisClient:
                 return {"status": "created", "case_id": cid, "case_url": case_url, "raw": body}
         except Exception as e:
             return {"status": "error", "case_id": "", "case_url": "", "error": str(e)}
+
+    def add_case_task(
+        self,
+        case_id: str,
+        title: str,
+        description: str,
+        tags: str = "",
+        status_id: int = 1,
+    ) -> Dict[str, Any]:
+        if not self.configured:
+            return {"status": "skipped", "message": "IRIS_API_KEY not configured yet"}
+        payload: Dict[str, Any] = {
+            "task_title": title[:180],
+            "task_description": description[:2000],
+            "task_status_id": int(status_id),
+            "task_tags": tags[:120],
+            "task_assignees_id": [],
+        }
+        try:
+            with httpx.Client(verify=self.verify_ssl, timeout=15) as client:
+                r = client.post(
+                    f"{self.base_url}/case/tasks/add",
+                    params={"cid": case_id},
+                    headers=self._headers(),
+                    json=payload,
+                )
+                r.raise_for_status()
+                body = r.json()
+                return {"status": "created", "task_id": str((body.get("data") or {}).get("id", ""))}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}

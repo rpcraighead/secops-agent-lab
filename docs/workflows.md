@@ -24,29 +24,37 @@ flowchart LR
 
 ---
 
-## 2. Scheduled SecOps Workflow (Planned Roadmap)
+## 2. Scheduled SecOps Workflow (Live)
 
 ```mermaid
 flowchart TD
-    Cron["Scheduled SecOps Jobs"] --> Hourly["Hourly / Daily: CVE & CISA KEV Sweep"]
-    Cron --> Daily["Daily: Acceptance Expiry & Telemetry Check"]
-    Cron --> Weekly["Weekly: Infra Drift & Safe Vuln Scan"]
-    Cron --> Monthly["Monthly: Risk Trend & Audit Digest"]
+    Cron["Scheduled SecOps Jobs (cyberflight-agent + Hermes Cron)"] --> FifteenM["Every 15m: Pull Host Process & Package Inventory (inventory-sync)"]
+    Cron --> OneH["Every 1h: SLA Compliance & IRIS State Sync (sla-check)"]
+    Cron --> SixH["Every 6h: Multi-Feed CVE/KEV Sweep + NVD/EPSS + Auto-Ticketing"]
+    Cron --> TwelveH["Every 12h: Infra & Banner Drift Review (infra-review)"]
+    Cron --> Daily["Every 24h: Acceptance Expiry & Telemetry Freshness"]
+    Cron --> Weekly["Every 7d: Non-Destructive Nuclei v3.3.10 + Safe Probe Scan"]
+    Cron --> Monthly["Every 30d: Risk Posture & Audit Digest"]
 
-    Hourly --> Feeds["Authoritative Feeds (CISA KEV, NVD 2.0, OSV, Red Hat/Rocky, Ubuntu USN, MSRC)"]
-    Feeds --> Sanitize["secops-mcp Sanitizer (Untrusted Feed Guard)"]
-    Weekly --> Scanners["Non-Destructive Scanners (Trivy / Nuclei / OpenVAS)"]
+    FifteenM --> FleetInv["host_inventory_snapshots / processes / packages (06_*.sql)"]
+    SixH --> Feeds["CISA KEV, NVD 2.0, FIRST EPSS, OSV.dev, Red Hat, Ubuntu USN, MSRC"]
+    Feeds --> Sanitize["cyberflight-mcp Sanitizer (Untrusted Feed Guard)"]
+    Weekly --> Scanners["4 Read-Only Nuclei Templates + RFC1918 Allowlisted Probes"]
     Scanners --> Sanitize
 
-    Sanitize --> Correlate["Correlate vs. asset-inventory.yaml & secops-ragd (RA-*)"]
-    Daily --> Expiry["Query v_expiring_acceptances (30 / 14 / 7d)"]
+    Sanitize --> Correlate["Exact Package Match + CyberFlight RAGD (RA-*) & Fleet Health"]
+    FleetInv --> Correlate
+    Daily --> Expiry["v_expiring_acceptances + telemetry_health (Graylog vs Prom)"]
     Expiry --> RiskDB["PostgreSQL Living Risk Register"]
     Correlate --> RiskDB
-    Correlate --> Gate{"Severity / KEV / Control Failure?"}
-    Gate -->|"Yes"| IRIS["Open DFIR-IRIS Case"]
+    Correlate --> Gate{"High/Critical or Unaccepted KEV?"}
+    Gate -->|"Yes"| IRIS["Open Deduplicated DFIR-IRIS Case + 3 SLA Tasks + SMTP Alert"]
     Gate -->|"No"| RiskDB
-    Monthly --> Digest["Operator Digest + agent_audit_log Review"]
+    OneH --> RiskDB
+    Monthly --> Digest["digest_reports + /api/digests/latest/markdown"]
 ```
+
+- **Native Hermes Cron Jobs:** `daily-secops-briefing`, `weekly-vuln-posture-review`, and `monthly-exec-digest-review` are idempotently seeded on `cyberflight-hermes` startup.
 
 ---
 
@@ -55,17 +63,17 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     participant Op as "Operator (Phone / MacBook)"
-    participant Caddy as "Caddy HTTPS (:8444)"
-    participant Agent as "secops-agent (:8300)"
-    participant MCP as "secops-mcp (:8100)"
-    participant RAG as "secops-ragd (:8200)"
+    participant Caddy as "Caddy HTTPS + Authentik SSO (agent.)"
+    participant Agent as "cyberflight-agent"
+    participant MCP as "cyberflight-mcp (Bearer Auth)"
+    participant RAG as "cyberflight-ragd (Qdrant)"
     participant DB as "Postgres Risk DB"
     participant LLM as "Local LLM / Fallback"
 
     Op->>Caddy: "HTTPS Voice / Chat query"
-    Caddy->>Agent: "Proxy /api/chat (or /v1/chat/completions)"
-    Agent->>MCP: "get_risk_register + get_fleet_health"
-    MCP->>DB: "Read live posture & audit"
+    Caddy->>Agent: "Proxy /api/chat (mutating /api/workflows/* blocked 403)"
+    Agent->>MCP: "get_risk_register + get_fleet_health + get_cve_tickets"
+    MCP->>DB: "Read live posture, SLAs & audit"
     Agent->>MCP: "search_policies (RA-* / RB-*)"
     MCP->>RAG: "Hybrid vector + keyword search"
     Agent->>LLM: "Synthesize grounded response"
@@ -79,13 +87,44 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    PVE["Proxmox VE Cluster (bighost / pve2 / pve3)"] -->|"Read-only PVEAuditor API token"| PVEExp["secops-pve-exporter (:9221)"]
+    PVE["Proxmox VE Cluster (bighost, pve2, pve3)"] -->|"Read-only PVEAuditor API token"| PVEExp["secops-pve-exporter (:9221)"]
     Core["secops-core Host"] -->|"Host /proc /sys /"| CoreExp["secops-node-exporter (:9100)"]
-    Linux["Linux Targets (CentOS 7, Rocky 9, Ubuntu 22)"] -->|"node_exporter :9100"| Prom["Prometheus (:9090)"]
+    Infra["Infra & Storage (ms-01, cainfra02, fye01)"] -->|"node_exporter :9100 + inventory :9101"| Prom["Prometheus (:9090)"]
+    Linux["Linux Targets (CentOS 7, Rocky 9, Ubuntu 22)"] -->|"node_exporter :9100 + inventory :9101"| Prom
     Win["Windows 10 Target"] -->|"windows_exporter :9182"| Prom
+    PVE -->|"node_exporter :9100 + inventory :9101"| Prom
     PVEExp --> Prom
     CoreExp --> Prom
     Prom --> Cmd["CyberFlight Command Center (Home)"]
     Prom --> PveDash["SysOps: Proxmox & Storage Dashboard"]
     Prom --> FleetDash["SysOps: Target Fleet Dashboard"]
+    Prom --> InvDash["Host Processes & Software Inventory (?var-host=)"]
 ```
+
+- **Live Fleet Coverage:** 10 instrumented Linux hosts (`bighost`, `pve2`, `pve3`, `ms-01`, `secops-core`, `cainfra02`, `fye01`, `lab-legacy-centos7`, `lab-app-rocky9`, `lab-db-ubuntu22`) reporting to Prometheus, Graylog, and `:9101/snapshot.json` (firewall-locked to `secops-core`).
+
+---
+
+## 5. Host Inventory → Contextual CVE Evaluation → DFIR-IRIS SLA Ticketing
+
+```mermaid
+flowchart LR
+    Inv["Pull Inventory (:9101/snapshot.json)\nProcesses, Ports & Package Versions"] --> Match["Match vs. 5 CVE/KEV Feeds\n(CISA KEV, OSV, RedHat, Ubuntu, MSRC)"]
+    Match --> Enrich["Enrich CVSS (NVD 2.0)\n+ EPSS (FIRST.org)"]
+    Enrich --> Context["Contextual Evaluation (cve_evaluator.py)\nLive Listener? Active RA-* Acceptance?"]
+    Context -->|"High / Critical (deduplicated)"| IRIS["DFIR-IRIS Case\nclassification: vulnerable:vulnerable-service"]
+    IRIS --> Tasks["3 Structured SLA Tasks\n1) Triage & Verify\n2) Compensating Control / Mitigation\n3) Patch & Close"]
+    IRIS --> Track["cve_tickets + SLA Tracker\n(secops-operations Panels 15-16)"]
+    Context -->|"Alert / Backfill Digest"| Notifier["SMTP Notifier (notifier.py)\nLogged in alert_notifications"]
+```
+
+### Standard SecOps SLA Matrix
+
+| Effective Severity | Acknowledge SLA | Remediation SLA | Auto-Ticketed in DFIR-IRIS |
+|---|---:|---:|---|
+| **Critical** | `24h` | `72h` | Yes (with 3 SLA tasks + email alert) |
+| **High** | `3d` | `14d` | Yes (with 3 SLA tasks + email alert) |
+| **Medium** | `7d` | `30d` | Tracked in Grafana (`cve_findings`) |
+| **Low** | `14d` | `90d` | Tracked in Grafana (`cve_findings`) |
+
+- **Deduplication & Grace Mode:** Existing CVEs are matched by `(cve_id, hostname/group)` before creating DFIR-IRIS cases, preventing duplicates across sweeps. When SMTP credentials are not yet populated in `.env`, alerts log cleanly as `queued_no_smtp_creds` in `alert_notifications`.

@@ -1,0 +1,24 @@
+id: prometheus-exporter-unauth
+
+info:
+  name: Unauthenticated Prometheus Exporter Exposure
+  author: cyberflight-lab
+  severity: low
+  description: Detects unauthenticated /metrics endpoints exposing host or runtime telemetry.
+  tags: metrics,exposure,safe,cyberflight
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        words:
+          - "# HELP "
+          - "# TYPE "
+        condition: and

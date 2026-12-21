@@ -59,6 +59,35 @@ env_path.write_text("\n".join(env_lines) + "\n")
 os.chmod(env_path, 0o600)
 PY
 
+# Idempotently seed native Hermes scheduled cron jobs before starting gateway
+seed_hermes_cron() {
+  local name="$1"
+  local schedule="$2"
+  local prompt="$3"
+  local existing
+  existing="$(hermes cron list 2>/dev/null || true)"
+  if printf '%s\n' "$existing" | grep -qF "$name"; then
+    return 0
+  fi
+  echo "[cyberflight-hermes] Seeding cron job: $name ($schedule)"
+  hermes cron create "$schedule" "$prompt" \
+    --name "$name" \
+    --timezone "America/Los_Angeles" \
+    --deliver local \
+    --failure-deliver local \
+    --skill cyberflight-agent \
+    --continuity || echo "[cyberflight-hermes] Warning: failed to seed cron job $name"
+}
+
+seed_hermes_cron "daily-secops-briefing" "0 8 * * *" \
+  "Query get_workflow_summary and get_risk_register via cyberflight-mcp (Bearer \$MCP_API_TOKEN). Produce a concise daily CyberFlight SecOps briefing covering: open Critical/High risks, expiring Risk Acceptances (<=30d), telemetry freshness (silent_shipper or host_down), and any overnight CISA KEV/scheduled job warnings."
+
+seed_hermes_cron "weekly-vuln-posture-review" "0 9 * * 1" \
+  "Query get_workflow_summary, get_fleet_health, and list_iris_cases via cyberflight-mcp (Bearer \$MCP_API_TOKEN). Summarize the latest weekly non-destructive vulnerability scan findings, unaccepted KEV exposures, open DFIR-IRIS cases, and prioritized remediation actions citing Risk IDs and Policy Refs."
+
+seed_hermes_cron "monthly-exec-digest-review" "0 9 1 * *" \
+  "Query get_digest_reports (limit=1) and get_digest_stats via cyberflight-mcp (Bearer \$MCP_API_TOKEN). Review the latest monthly CyberFlight risk posture & guardrail audit digest, highlighting inherent vs. residual risk trends, DFIR-IRIS open/closed counts, and prompt-injection/blocked guardrail events."
+
 echo "[cyberflight-hermes] Starting Hermes Dashboard (:9119, native OIDC) and Gateway (:8642)..."
 hermes dashboard --host 0.0.0.0 --port 9119 --skip-build --no-open &
 DASH_PID=$!
