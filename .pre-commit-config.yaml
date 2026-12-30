@@ -1,0 +1,12 @@
+minimum_pre_commit_version: "4.7.0"
+repos:
+  - repo: local
+    hooks:
+      - id: security-staged
+        name: Staged secret and code policy
+        language: system
+        entry: python3 -I security/scan.py staged
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]

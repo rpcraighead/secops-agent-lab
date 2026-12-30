@@ -1,0 +1,82 @@
+rules:
+  - id: python-request-execution
+    languages: [python]
+    message: Request input reaches an interpreter. Replace dynamic execution with validated operations.
+    severity: ERROR
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: request.args.get(...)
+          - pattern: request.args[$KEY]
+          - pattern: request.form.get(...)
+          - pattern: request.form[$KEY]
+          - pattern: request.get_json(...)
+          - pattern: sys.argv[$I]
+    pattern-sinks:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: exec(...)
+          - pattern: os.system(...)
+          - pattern: subprocess.run(..., shell=True, ...)
+          - pattern: subprocess.Popen(..., shell=True, ...)
+  - id: python-unverified-http
+    languages: [python]
+    message: Explicit certificate bypass. Use a trusted CA bundle.
+    severity: ERROR
+    pattern-either:
+      - pattern: requests.$FUNC(..., verify=False, ...)
+      - pattern: httpx.$FUNC(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+  - id: js-url-execution
+    languages: [javascript, typescript]
+    message: Browser URL input reaches dynamic code execution. Remove evaluation.
+    severity: ERROR
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: location.hash
+          - pattern: location.search
+          - pattern: window.location.hash
+          - pattern: window.location.search
+    pattern-sinks:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: new Function(...)
+  - id: review-python-interpreter
+    languages: [python]
+    severity: WARNING
+    message: Review dynamic execution and shell argument handling.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: os.system(...)
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+  - id: review-python-deserialization
+    languages: [python]
+    severity: WARNING
+    message: Verify input provenance and loader restrictions.
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: yaml.load(...)
+  - id: review-js-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Check context escaping or replace string HTML with text nodes.
+    pattern-either:
+      - pattern: $X.innerHTML = $Y
+      - pattern: $X.outerHTML = $Y
+      - pattern: $X.insertAdjacentHTML(...)
+      - pattern: document.write(...)
+  - id: review-js-interpreter
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Review executable string construction.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: review-shell-eval
+    languages: [bash]
+    severity: WARNING
+    message: Check whether the evaluated string can contain untrusted data.
+    pattern: eval $X
